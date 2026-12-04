@@ -24,6 +24,9 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
   introduction, a first theme held back, a fuller variation, a bridge that empties and builds up, a last theme with
   everything. Each style has its temper: swells in the electronic ones, soft hands in jazz or bossa, no drums in
   classical.
+- Each style has its colour too (Bontempi, Chip and FM): its drums (claps, rim click, brushes and ride, long low
+  kicks), its pads, a rippling arpeggio or a second voice in some, the dust of a record under lo-fi, and with Chip and
+  FM echoes in time with the music.
 - Seven sounds: Bontempi (a little reed organ), Chip, FM, NES, Game Boy, Master System, Mega Drive.
 - The same melody can be heard otherwise while the player is open (sound, band), and looped.
 - The notes appear on a piano roll as they are written, then play with a playhead over a plan of the piece, section by section.
@@ -71,7 +74,7 @@ listed. Settings of earlier versions start again from the defaults. Nothing is e
 
 | Choice | Files | What is inside |
 |---|---|---|
-| MIDI | `.mid` | type 1: melody, chords, bass, drums (channel 10), pad |
+| MIDI | `.mid` | type 1: melody, chords, bass, drums (channel 10), pad, sparkle |
 | NES | `.nes`, `.nsf` | a 32 KB cartridge (mapper 0) and the music file: two pulses, triangle, noise |
 | Game Boy | `.gb`, `.gbs` | a 32 KB cartridge and the music file: two squares, wave, noise |
 | Master System | `.sms.vgm` | register log of the SN76489 |
@@ -83,8 +86,8 @@ assembled by the app (`export/chips.rs`).
 ## The console sounds
 
 NES, Game Boy, Master System and Mega Drive are small emulations of their sound chips (`core/src/emu/`), fed the very
-register writes the exports hold. They model what these pieces use, not whole machines. The consoles leave out the pads
-and swells of the other sounds. On 2026-12-04 they were
+register writes the exports hold. They model what these pieces use, not whole machines. The consoles leave out the pads,
+swells, arpeggios, second voices and drum colours of the other sounds. On 2026-12-04 they were
 compared on a 16-bar piece, spectrum by spectrum (cosine similarity over time, 1 = alike):
 
 | Console | Compared with | Similarity |

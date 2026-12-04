@@ -4,9 +4,10 @@
 use std::f32::consts::TAU;
 use std::sync::OnceLock;
 
-use zerostack_cardputer3d::synth::{add_with_echo, freq, hit, kick, pulse, triangle_bass, RATE};
+use zerostack_cardputer3d::synth::{freq, hit, pulse, triangle_bass, RATE};
 
 use crate::arrange::{arrange, Drum, Event, Score};
+use crate::colour;
 use crate::emu;
 use crate::music::{Timbre, Tune, STRAIGHT};
 
@@ -33,7 +34,7 @@ pub struct Patch {
 }
 
 #[allow(clippy::too_many_arguments)] // a row of the table of instruments
-const fn patch(ratio: f32, bite: f32, body: f32, mellow: f32, attack: f32, fall: f32, sustain: f32, vibrato: f32) -> Patch {
+pub(crate) const fn patch(ratio: f32, bite: f32, body: f32, mellow: f32, attack: f32, fall: f32, sustain: f32, vibrato: f32) -> Patch {
     Patch { ratio, bite, body, mellow, attack, fall, sustain, vibrato }
 }
 
@@ -60,9 +61,6 @@ pub const COMP: Patch = patch(1.0, 1.3, 0.2, 9.0, 0.003, 7.0, 0.15, 0.0);
 pub const PLUCK: Patch = patch(3.0, 1.8, 0.3, 14.0, 0.002, 8.0, 0.08, 0.0);
 pub const BASS: Patch = patch(1.0, 3.2, 0.7, 11.0, 0.004, 3.0, 0.60, 0.0);
 pub const DEEP: Patch = patch(0.5, 2.6, 1.1, 5.0, 0.006, 1.5, 0.75, 0.0);
-/// A slow, soft voice for the chords held under the band.
-const PAD: Patch = patch(1.0, 0.9, 0.55, 1.2, 0.18, 0.4, 0.9, 0.003);
-
 /// The instruments of a style: lead, accompaniment, bass.
 pub fn instruments(style: u8) -> (Patch, Patch, Patch) {
     let s = usize::from(style) % LEADS.len();
@@ -109,6 +107,7 @@ struct Mix {
     lead: Vec<f32>,
     keys: Vec<f32>,
     pads: Vec<f32>,
+    sparks: Vec<f32>,
 }
 
 impl Mix {
@@ -140,14 +139,9 @@ fn drums(mix: &mut Mix, score: &Score, timbre: Timbre, style: u8) {
     for &(step, drum) in &score.drums {
         let at = mix.at(step as f32);
         match drum {
-            Drum::Kick => {
-                kick(&mut mix.dry, at);
-                if matches!(style, 5 | 9) {
-                    kick(&mut mix.dry, at); // phonk hits twice as hard
-                }
-            }
-            Drum::Snare => hit(&mut mix.dry, at, 0.12, 0.22 * soft, false, if timbre == Timbre::Fm { 0.5 } else { 0.25 }, &mut seed),
-            Drum::Hat => hit(&mut mix.dry, at, 0.03, if step % 4 == 2 { 0.11 } else { 0.06 } * soft, true, 0.0, &mut seed),
+            Drum::Kick => colour::bass_drum(&mut mix.dry, at, style),
+            Drum::Snare => colour::back_beat(&mut mix.dry, at, style, 0.22 * soft, if timbre == Timbre::Fm { 0.5 } else { 0.25 }, &mut seed),
+            Drum::Hat => colour::cymbal(&mut mix.dry, at, style, if step % 4 == 2 { 0.11 } else { 0.06 } * soft, &mut seed),
             Drum::Crash => hit(&mut mix.dry, at, 0.7, 0.16 * soft, true, 0.0, &mut seed),
         }
     }
@@ -233,7 +227,8 @@ fn fm(mix: &mut Mix, tune: &Tune, score: &Score) {
 }
 
 /// The chords held under the band, in the voice of the chosen sound.
-fn pads(mix: &mut Mix, timbre: Timbre, score: &Score) {
+fn pads(mix: &mut Mix, timbre: Timbre, style: u8, score: &Score) {
+    let voice = colour::pad(style);
     for e in &score.pads {
         let (at, len) = mix.span(e, 0.0);
         let f = freq(e.midi as i8);
@@ -244,9 +239,32 @@ fn pads(mix: &mut Mix, timbre: Timbre, score: &Score) {
                 pulse(&mut mix.pads, at, len, f * 1.003, 0.5, 0.07, 0.004);
             }
             _ => {
-                fm_note(&mut mix.pads, at, len, f * 0.997, &PAD, 0.085);
-                fm_note(&mut mix.pads, at, len, f * 1.004, &PAD, 0.085);
+                fm_note(&mut mix.pads, at, len, f * 0.997, &voice, 0.085);
+                fm_note(&mut mix.pads, at, len, f * 1.004, &voice, 0.085);
             }
+        }
+    }
+}
+
+/// The arpeggio and the second voice of the melody, in the voice of the chosen sound.
+fn sparkle(mix: &mut Mix, timbre: Timbre, style: u8, score: &Score) {
+    let (lead, ..) = instruments(style);
+    for e in &score.sparks {
+        let (at, len) = mix.span(e, 0.02);
+        let f = colour::pitch(e.midi);
+        match timbre {
+            Timbre::Bontempi => reed(&mut mix.sparks, at, len, f, &[1.0, 0.2], 0.11),
+            Timbre::Chip => pulse(&mut mix.sparks, at, len, f, 0.125, 0.17, 0.0),
+            _ => fm_note(&mut mix.sparks, at, len, f, &PLUCK, 0.13),
+        }
+    }
+    for e in &score.shine {
+        let (at, len) = mix.span(e, GAP);
+        let f = colour::pitch(e.midi);
+        match timbre {
+            Timbre::Bontempi => reed(&mut mix.lead, at, len, f, &[1.0, 0.3], 0.3),
+            Timbre::Chip => pulse(&mut mix.lead, at, len, f, 0.5, 0.2, 0.004),
+            _ => fm_note(&mut mix.lead, at, len, f, &lead, 0.17),
         }
     }
 }
@@ -291,7 +309,7 @@ pub fn render(tune: &Tune, volume: u8) -> Vec<i16> {
     }
     // a tail for the echo of the last note
     let len = total + crate::sound::TAIL;
-    let mut mix = Mix { per, swing: tune.swing, total, dry: vec![0.0; len], lead: vec![0.0; len], keys: vec![0.0; len], pads: vec![0.0; len] };
+    let mut mix = Mix { per, swing: tune.swing, total, dry: vec![0.0; len], lead: vec![0.0; len], keys: vec![0.0; len], pads: vec![0.0; len], sparks: vec![0.0; len] };
     let mut score = arrange(tune);
     score.drums.retain(|d| ((tune.swung(d.0 as f32) * per) as usize) < total);
     // a console plays its own registers, without the effects of this app
@@ -304,23 +322,31 @@ pub fn render(tune: &Tune, volume: u8) -> Vec<i16> {
         _ => fm(&mut mix, tune, &score),
     }
     drums(&mut mix, &score, tune.timbre, tune.style);
-    pads(&mut mix, tune.timbre, &score);
+    pads(&mut mix, tune.timbre, tune.style, &score);
+    sparkle(&mut mix, tune.timbre, tune.style, &score);
     if matches!(tune.style, 8 | 9) {
         pump(&mut mix, &score);
     }
     risers(&mut mix, &score);
-    // the echoes wrap around a loop; the silent tail keeps them out of the first note
-    let tap = |steps: f32| (per * steps) as usize % (RATE as usize / 3);
+    // each style in its room; the toy organ has none. The silent tail keeps what rings on out of a loop's first note
     let mut out = std::mem::take(&mut mix.dry);
-    if tune.timbre == Timbre::Bontempi {
-        add_with_echo(&mut out, &mix.lead, &[]);
-        add_with_echo(&mut out, &mix.keys, &[]);
-    } else {
-        add_with_echo(&mut out, &mix.lead, &[(tap(3.0), 0.26), (tap(6.0), 0.11)]);
-        add_with_echo(&mut out, &mix.keys, &[(tap(2.0), 0.35), (tap(5.0), 0.15)]);
+    let bare = tune.timbre == Timbre::Bontempi;
+    let (melody, keys) = if bare { (&[][..], &[][..]) } else { colour::room(tune.style) };
+    colour::echo(&mut out, &mix.lead, melody, per);
+    colour::echo(&mut out, &mix.keys, keys, per);
+    if !score.sparks.is_empty() {
+        colour::echo(&mut out, &mix.sparks, if bare { &[] } else { &[(3.0, 0.45), (5.0, 0.2)] }, per);
     }
     if !score.pads.is_empty() {
-        add_with_echo(&mut out, &mix.pads, &[(tap(6.0), 0.3), (tap(11.0), 0.18)]);
+        colour::echo(&mut out, &mix.pads, &[(6.0, 0.3), (11.0, 0.18)], per);
+    }
+    if !bare {
+        colour::crackle(&mut out, tune.style);
+    }
+    // what is still ringing at the very end fades out
+    let fade = RATE as usize / 20;
+    for (i, s) in out.iter_mut().rev().take(fade).enumerate() {
+        *s *= i as f32 / fade as f32;
     }
     normalise(&out, volume)
 }

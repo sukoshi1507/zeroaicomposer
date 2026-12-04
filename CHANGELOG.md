@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 (2026-12-04)
+
+- Each style has its colour: echoes in its own room, an arpeggio rippling in the introduction, the bridge and the last
+  theme, a second voice joining the melody at the end, its own pads, and its own drums (claps, rim click, brushes,
+  ride, long low kicks, the dust of a record under lo-fi).
+- Fixed: echoes were cut to a third of a second and fell out of time in many pieces; they now follow the tempo.
+- MIDI exports get a "Sparkle" track.
+
 ## 0.5.0 (2026-12-04)
 
 Replaces 0.4.0, whose release was withdrawn.

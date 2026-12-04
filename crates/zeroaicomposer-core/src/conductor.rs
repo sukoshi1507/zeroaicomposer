@@ -4,6 +4,7 @@
 //! a bridge that empties out and builds up again, a last theme with everything), and drums, bass, accompaniment and
 //! pads follow it. Each style has its temper: what suits a techno track would trample a bossa.
 
+use crate::colour;
 use crate::arrange::{bass_note, comp_note, Chord, Drum, Event, Groove, Score};
 use crate::music::{Form, BAR};
 use crate::song::Section;
@@ -249,6 +250,20 @@ pub(crate) fn play(score: &mut Score, mood: Mood, groove: &Groove, bar: &Bar) {
     }
     if matches!(mood, Mood::Air | Mood::Rise | Mood::Break | Mood::Build) || (mood == Mood::Peak && thick(bar.style)) {
         score.pads.extend((0..3).map(|i| Event { start: at, len: BAR as u32, midi: comp_note(bar.chord, i) }));
+    }
+    for step in (0..BAR as u32).filter(|&s| colour::ripples(bar.style, mood, bar.within, s)) {
+        // climbing through the chord over two octaves, a little further round in each bar
+        let tone = ((step as usize + at as usize / BAR * 2) % 6) as u8;
+        score.sparks.push(Event { start: at + step, len: 1, midi: comp_note(bar.chord, tone) + 12 });
+    }
+    if let (Mood::Peak, Some(up)) = (mood, colour::shine(bar.style)) {
+        let second: Vec<Event> = score
+            .lead
+            .iter()
+            .filter(|e| (at..at + BAR as u32).contains(&e.start))
+            .map(|e| Event { start: e.start, len: if up == 7 { 1 } else { e.len }, midi: (i16::from(e.midi) + i16::from(up)).clamp(0, 127) as u8 })
+            .collect();
+        score.shine.extend(second);
     }
     // a swell of noise over the bar that leads into the drop
     if temper(bar.style) == Temper::Electric && (mood == Mood::Rise || (mood == Mood::Build && bar.within + 1 == bar.len)) {

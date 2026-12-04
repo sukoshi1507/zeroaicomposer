@@ -110,6 +110,9 @@ pub struct Score {
     pub drums: Vec<(u32, Drum)>,
     /// Chords held under the band, several notes at once: only the sounds with voices to spare play them.
     pub pads: Vec<Event>,
+    /// The rippling arpeggio and the second voice of the melody (see [`crate::colour`]); not for consoles either.
+    pub sparks: Vec<Event>,
+    pub shine: Vec<Event>,
     /// Swells of noise, as (start, length) in sixteenths; the consoles leave them out too.
     pub risers: Vec<(u32, u32)>,
 }
@@ -332,7 +335,7 @@ fn chords(tune: &Tune, lead: &[Event], bars: usize, tonic: u8) -> Vec<Chord> {
 pub fn arrange(tune: &Tune) -> Score {
     let steps = tune.length().ceil() as u32;
     let lead = lead(tune);
-    let mut score = Score { steps, lead, chords: Vec::new(), comp: Vec::new(), bass: Vec::new(), drums: Vec::new(), pads: Vec::new(), risers: Vec::new() };
+    let mut score = Score { steps, lead, chords: Vec::new(), comp: Vec::new(), bass: Vec::new(), drums: Vec::new(), pads: Vec::new(), sparks: Vec::new(), shine: Vec::new(), risers: Vec::new() };
     if !tune.band || steps == 0 {
         return score;
     }
@@ -369,8 +372,10 @@ pub fn arrange(tune: &Tune) -> Score {
     score.bass.retain(|e| e.start < steps);
     score.drums.retain(|d| d.0 < steps);
     score.pads.retain(|e| e.start < steps);
+    score.sparks.retain(|e| e.start < steps);
+    score.shine.retain(|e| e.start < steps);
     score.risers.retain(|r| r.0 < steps);
-    for e in score.comp.iter_mut().chain(&mut score.bass).chain(&mut score.pads) {
+    for e in score.comp.iter_mut().chain(&mut score.bass).chain(&mut score.pads).chain(&mut score.sparks).chain(&mut score.shine) {
         e.len = e.len.min(steps - e.start);
     }
     score
@@ -448,6 +453,21 @@ mod tests {
             assert!(hits(21, Drum::Kick) == 0 && count(&s.bass, 21) == 2, "style {style}: the bridge empties");
             assert!(temper == Temper::Chamber || hits(27, Drum::Snare) >= 4, "style {style}: and builds up");
             assert_eq!(count(&s.pads, 13), 0, "style {style}");
+        }
+    }
+
+    #[test]
+    fn the_arpeggio_ripples_and_the_second_voice_joins_only_where_the_style_wants_them() {
+        for style in 0..16 {
+            let (_, s) = score(style, 2, 12);
+            let within = |part: &[Event], bars: std::ops::Range<u32>| part.iter().filter(|e| bars.contains(&(e.start / BAR as u32))).count();
+            let rippling = matches!(style, 0 | 2 | 3 | 4 | 8 | 9 | 13 | 15);
+            assert_eq!(within(&s.sparks, 20..24) > 0, rippling, "style {style}: in the bridge");
+            assert_eq!(within(&s.sparks, 28..36) > 0, rippling, "style {style}: in the last theme");
+            assert_eq!(within(&s.sparks, 4..12), 0, "style {style}: not under the first theme");
+            let voices = crate::colour::shine(style).is_some();
+            assert_eq!(within(&s.shine, 28..36) > 0, voices, "style {style}");
+            assert_eq!(within(&s.shine, 0..28), 0, "style {style}");
         }
     }
 

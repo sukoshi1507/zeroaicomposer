@@ -163,6 +163,21 @@ fn part(label: &str, channel: u8, program: u8, velocity: u8, notes: &[Event], at
     track(events)
 }
 
+/// Notes of two parts on one channel: a key cannot be struck again while it is down, so the earlier note is cut short
+/// where the same pitch comes back, and two that start together are one.
+fn apart<'a>(notes: impl Iterator<Item = &'a Event>) -> Vec<Event> {
+    let mut all: Vec<Event> = notes.copied().collect();
+    all.sort_by_key(|e| (e.midi, e.start, std::cmp::Reverse(e.len)));
+    all.dedup_by_key(|e| (e.midi, e.start));
+    for i in 1..all.len() {
+        if all[i - 1].midi == all[i].midi {
+            all[i - 1].len = all[i - 1].len.min(all[i].start - all[i - 1].start);
+        }
+    }
+    all.sort_by_key(|e| e.start);
+    all
+}
+
 pub fn write(tune: &Tune, score: &Score) -> Vec<u8> {
     let tempo = 60_000_000 / u32::from(tune.bpm.max(1));
     let t = tempo.to_be_bytes();
@@ -185,6 +200,10 @@ pub fn write(tune: &Tune, score: &Score) -> Vec<u8> {
         if !score.pads.is_empty() {
             // program 89: a warm pad
             tracks.push(part("Pad", 3, 89, 48, &score.pads, &at));
+        }
+        if !score.sparks.is_empty() || !score.shine.is_empty() {
+            // program 88: a bright, bell-like voice
+            tracks.push(part("Sparkle", 4, 88, 58, &apart(score.sparks.iter().chain(&score.shine)), &at));
         }
         if !score.drums.is_empty() {
             let mut events = vec![name("Drums")];
@@ -214,6 +233,21 @@ mod tests {
     use crate::arrange::arrange;
     use crate::settings::Settings;
     use crate::song::compose;
+
+    #[test]
+    fn no_track_strikes_a_key_that_is_still_down() {
+        for style in 0..16 {
+            let settings = crate::settings::Settings { style, form: crate::music::Form::Long, ..Default::default() };
+            for seed in [1, 2026, 31337] {
+                let t = crate::song::compose(&settings, seed);
+                let score = crate::arrange::arrange(&t);
+                let both = apart(score.sparks.iter().chain(&score.shine));
+                for (i, a) in both.iter().enumerate() {
+                    assert!(a.len > 0 && both[i + 1..].iter().all(|b| b.midi != a.midi || b.start >= a.start + a.len), "style {style} {a:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_piece_is_read_back_from_its_file() {

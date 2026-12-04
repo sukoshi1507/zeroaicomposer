@@ -26,6 +26,7 @@ only reads the old `.fmf`. 0.4.0 (2026-12-04) rewrote the inference, the setting
   quoting a training run, check that the exported checkpoint is that run's.
 - `conductor.rs`: the band section by section, by the temper of each style; check console sounds by ear and the size
   of ROM exports after changing it. Consoles ignore `Score::pads` and `risers`.
+- `colour.rs`: echoes, arpeggio, second voice, pads and drums of each style. Consoles ignore `sparks` and `shine`.
 - `choose.rs`: `song::compose` keeps the best of several pieces; `--example ours -- DIR N T chosen` measures them.
 - Resuming: read `REPRISE.md` first (French). Independent-player checks: `tools/verify/`.
 - The app (app.rs) starts no process; main.rs plays what `App::audio()` asks for.

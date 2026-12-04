@@ -4,6 +4,7 @@
 
 pub mod arrange;
 pub mod choose;
+pub mod colour;
 pub mod conductor;
 pub mod dice;
 pub mod emu;
