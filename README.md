@@ -62,7 +62,7 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
 | What | Where |
 |---|---|
 | Melodies: `melody_001.mid` and `melody_001.wav`, ... | `~/.local/share/zeroaicomposer/melodies/` |
-| Exports: `melody_001.mid`, `.nes`, ... | `~/.local/share/zeroaicomposer/exports/` |
+| Exports: `melody_001.mid`, `.nes`, ... | `~/Music/ZeroAIComposer/` (up to 0.6.0: `~/.local/share/zeroaicomposer/exports/`) |
 | Settings and language | `~/.config/zeroaicomposer/` |
 
 A saved melody is a standard MIDI file that opens in any player, with the piece itself in a text event at its start:

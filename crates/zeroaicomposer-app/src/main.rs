@@ -131,6 +131,7 @@ fn main() {
     // a capture neither reads nor writes the user's settings
     let config = if png.is_some() { None } else { settings::config_dir() };
     let mut app = App::new(env_lang, library::default_dir(), config, random, now);
+    app.exports = library::export_dir().or(app.exports);
     if let Some(l) = arg_value(&args, "--lang") {
         app.lang = Lang::from_code(&l);
     }

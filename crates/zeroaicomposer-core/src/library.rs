@@ -23,6 +23,11 @@ pub fn default_dir() -> Option<PathBuf> {
     Some(base.join("zeroaicomposer/melodies"))
 }
 
+/// Where the exports go, among the user's music: `~/Music/ZeroAIComposer`.
+pub fn export_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).map(|h| h.join("Music/ZeroAIComposer"))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     /// File name without extension.

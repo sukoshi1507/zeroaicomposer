@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (2026-12-04)
+
+- Exports now go to `~/Music/ZeroAIComposer`. Files exported before stay where they are.
+
 ## 0.6.0 (2026-12-04)
 
 - Each style has its colour: echoes in its own room, an arpeggio rippling in the introduction, the bridge and the last

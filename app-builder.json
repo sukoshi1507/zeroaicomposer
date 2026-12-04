@@ -1,7 +1,7 @@
 {
   "app_name": "ZeroAIComposer",
   "package_name": "zeroaicomposer",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "A tiny neural network that writes new melodies on the CardputerZero",
   "store": {
     "summary": "A tiny neural network invents new melodies, right on the CardputerZero",
