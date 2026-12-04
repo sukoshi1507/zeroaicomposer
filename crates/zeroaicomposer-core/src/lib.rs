@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MIT
+//! Everything of ZeroAIComposer that draws nothing: the network that writes the melodies,
+//! the melodies and their files, the settings, the keyboard and the screenshots.
+
+pub mod arrange;
+pub mod choose;
+pub mod conductor;
+pub mod dice;
+pub mod emu;
+pub mod export;
+pub mod input;
+pub mod library;
+pub mod music;
+pub mod network;
+mod network_data;
+pub mod screenshot;
+pub mod settings;
+pub mod song;
+pub mod sound;
+pub mod synth;

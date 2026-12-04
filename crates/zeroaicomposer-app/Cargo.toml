@@ -1,0 +1,17 @@
+[package]
+name = "zeroaicomposer-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "A tiny neural network that writes melodies on the CardputerZero"
+
+[[bin]]
+name = "zeroaicomposer"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+zeroaicomposer-core = { path = "../zeroaicomposer-core" }
+zeroaicomposer-ui = { path = "../zeroaicomposer-ui" }
+zerostack-cardputer3d.workspace = true

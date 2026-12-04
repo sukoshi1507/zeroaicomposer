@@ -1,0 +1,12 @@
+target/
+dist/
+*.deb
+*.MOV
+*.mov
+*.mp4
+__pycache__/
+/training/.venv
+/training/out
+__pycache__/
+/training/midi
+REPRISE.md

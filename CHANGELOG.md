@@ -1,0 +1,50 @@
+# Changelog
+
+## 0.5.0 (2026-12-04)
+
+Replaces 0.4.0, whose release was withdrawn.
+
+- A new network: fine-tuned again, on MIDI transcriptions of Game Boy and NES music and on scores of the PDMX
+  collection (see THIRD_PARTY.md). A new lead for the help tune.
+- Six melodies are written for each one asked for, and the best is kept (strong notes on the chords, bars that come
+  back).
+- A conductor for the sixteen styles, each in its own temper: the band changes with the sections (introduction on pads, a first
+  theme held back, a fuller variation, a bridge that empties and builds up, a last theme with everything), with rolls,
+  crashes and swells between them. Pads, and in the electric styles swells, with Bontempi, Chip and FM; MIDI exports get a pad track.
+
+## 0.4.0 (2026-12-04)
+
+First public release.
+
+- The network got a short fine-tuning on MIDI transcriptions of Game Boy music: a single pass over 598 stretches.
+  (Corrected on 2026-12-04: this entry and the notes of the release first said Game Boy and NES, and more training.)
+- Rewritten: the inference of the network (new weights file, new random numbers), the settings, the studio.
+- The studio has other labels and another order; under the piano roll, a plan of the piece fills as it plays.
+- The sound "Bontempi" is now a little reed organ.
+- Settings of earlier versions start again from the defaults; saved melodies are kept.
+- A seed no longer gives the piece it gave in 0.3.0.
+
+## 0.3.0 (not released)
+
+- A new network (160 units, 118,538 parameters), trained on pieces written by the rules of this project, over chords.
+- Melodies are saved as MIDI files (with WAV); the `.fmf` files of earlier versions are still read.
+- The first sound is called "Bontempi".
+- Eight more styles: synthwave, techno, reggae, bossa, funk, lo-fi, rock, Celtic. Swing where the style has it.
+- A new help tune.
+
+## 0.2.0 (not released)
+
+- Longer pieces: medium (A A') and long (intro, A, A', B, A, ending).
+- A band: chords, bass, accompaniment and drums per style.
+- Sounds: pulse, Chip, FM, and the emulated chips of the NES, Game Boy, Master System and Mega Drive.
+- Player: change the sound or drop the band without losing the melody, loop, export.
+- Exports: MIDI, `.nes`, `.nsf`, `.gb`, `.gbs`, Master System and Mega Drive `.vgm`.
+- The sound is made on a thread of its own; long pieces are shown a section at a time.
+
+## 0.1.0 (not released)
+
+- First version for the CardputerZero: studio, piano-roll player, library of saved melodies, settings kept.
+- Help as a demo with a dedicated tune, "Gradient Dreams", whose lead the network writes.
+- French, English, Japanese, Simplified Chinese.
+- Gh0st OS: shell link (pause, screen kept on while writing, playing and for a while during the help), SIGTERM, named screen and
+  keyboard, no permission asked.

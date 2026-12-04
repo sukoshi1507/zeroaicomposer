@@ -1,0 +1,15 @@
+[package]
+name = "zeroaicomposer-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The melody network of AI Composer, its files, settings, keyboard input and screenshots"
+
+[dependencies]
+png = "0.17"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+zerostack-cardputer3d.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
