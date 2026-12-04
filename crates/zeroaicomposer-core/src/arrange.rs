@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn every_style_and_form_gives_parts_that_never_overlap_and_stay_inside_the_piece() {
         for style in 0..16 {
-            for length in 0..3 {
+            for length in 0..crate::music::FORMS.len() as u8 {
                 let (t, s) = score(style, length, 31 + u64::from(style));
                 assert_eq!(s.chords, t.chords);
                 assert_eq!(s.chords.len(), (t.length() as usize) / BAR);

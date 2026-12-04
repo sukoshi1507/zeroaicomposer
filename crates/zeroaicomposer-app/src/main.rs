@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! ZeroAIComposer: a tiny neural network that writes new melodies on the CardputerZero. //!
-//!   zeroaicomposer [--png OUT.png [--scene studio|writing|player|library [--menu]] [--help-at SECONDS]]
+//!   zeroaicomposer [--png OUT.png [--scene studio|writing|player|library|surf [--menu] [--at SECONDS] [--style N] [--form N]] [--help-at SECONDS]]
 //!                  [--lang fr|en|ja|zh] [--seed N] [--demo-wav OUT.wav] [--bench]
 //!
 //! `--png` renders one frame to a file and exits (no display, no keyboard). `--demo-wav` writes the tune of the help.
@@ -8,14 +8,19 @@
 mod app;
 mod fb;
 mod gh0st;
+mod pacing;
 
 use app::{App, Audio};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use zeroaicomposer_core::music::FORMS;
 use zeroaicomposer_core::input::{Key, KeyRouter, Keypad, Routed};
+use zeroaicomposer_core::surf::{Level, Run, Track};
 use zeroaicomposer_core::{library, screenshot, settings, song, sound};
+use zeroaicomposer_ui::scenery::Theme;
+use zeroaicomposer_ui::surf::{Road, Scene};
 use zeroaicomposer_ui::{demo, screens, tune, Canvas, Fonts, Lang, SCREEN_H, SCREEN_W};
 use zerostack_cardputer3d::player::Player;
 
@@ -88,7 +93,7 @@ fn bench(fonts: &Fonts) {
     println!("demo tune: {samples} samples in {:?}", t.elapsed());
     let t = Instant::now();
     for seed in 0..20u32 {
-        let order = zeroaicomposer_core::network::Order { style: seed as usize % 16, blend: None, temperature: 0.95, seed };
+        let order = zeroaicomposer_core::network::Order { style: seed as usize % 16, blend: None, temperature: 0.95, seed, mode: None };
         std::hint::black_box(zeroaicomposer_core::network::compose(&order));
     }
     println!("composing: {:?} per piece of 32 bars", t.elapsed() / 20);
@@ -104,7 +109,28 @@ fn bench(fonts: &Fonts) {
         std::hint::black_box(sound::render(&piece, 3));
         println!("{} s, {:?}: made in {:?}", piece.seconds().round(), piece.timbre, t.elapsed());
     }
+    // the longest piece in a slow style, from the order to the sound
+    let t = Instant::now();
+    let piece = song::compose(&settings::Settings { form: zeroaicomposer_core::music::Form::Epic, style: 13, ..long }, 5);
+    let composed = t.elapsed();
+    std::hint::black_box(sound::render(&piece, 3));
+    println!("epic, {} s: composed in {composed:?}, made in {:?}", piece.seconds().round(), t.elapsed() - composed);
     let mut canvas = Canvas::new(SCREEN_W, SCREEN_H, 0);
+    let tune = song::compose(&long, 5);
+    let track = Track::from_tune(&tune, Level::Expert);
+    for theme in [Theme::City, Theme::Canyon, Theme::Ocean, Theme::Space] {
+        let road = Road::new(&track, theme);
+        let mut run = Run::new(&track);
+        let t = Instant::now();
+        for f in 0..100 {
+            let secs = track.length * f as f32 / 100.0;
+            run.advance(&track, secs);
+            let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase: screens::Phase::Playing { secs }, menu: false, level: Level::Expert, best: None, record: false, shift: None };
+            screens::render(&mut canvas, fonts, &screens::View { lang: Lang::En, screen: screens::Screen::Surf(scene), banner: None });
+            std::hint::black_box(canvas.to_rgb565());
+        }
+        println!("surf, {theme:?}: {:?} per frame", t.elapsed() / 100);
+    }
     for (i, start) in demo::TIMELINE.starts().iter().enumerate() {
         let t = Instant::now();
         for f in 0..20 {
@@ -132,6 +158,12 @@ fn main() {
     let config = if png.is_some() { None } else { settings::config_dir() };
     let mut app = App::new(env_lang, library::default_dir(), config, random, now);
     app.exports = library::export_dir().or(app.exports);
+    if let Some(style) = arg_value(&args, "--style").and_then(|s| s.parse::<u8>().ok()) {
+        app.settings.style = style % 16;
+    }
+    if let Some(&form) = arg_value(&args, "--form").and_then(|s| s.parse::<usize>().ok()).and_then(|i| FORMS.get(i)) {
+        app.settings.form = form;
+    }
     if let Some(l) = arg_value(&args, "--lang") {
         app.lang = Lang::from_code(&l);
     }
@@ -156,7 +188,25 @@ fn main() {
                 if args.iter().any(|a| a == "--menu") {
                     app.on_key(Key::Char('e'), now);
                 }
-                at = now + Duration::from_secs(9);
+                at = now + Duration::from_secs_f32(4.0 + arg_value(&args, "--at").and_then(|s| s.parse().ok()).unwrap_or(5.0));
+                app.tick(at);
+            }
+            Some("surf") => {
+                app.compose(now);
+                at = now + Duration::from_secs(4);
+                app.tick(at);
+                app.on_key(Key::Char('g'), at);
+                // without --at: the menu of the ride
+                if let Some(secs) = arg_value(&args, "--at").and_then(|s| s.parse().ok()) {
+                    app.on_key(Key::Enter, at);
+                    let start = at + app::READY;
+                    app.tick(start);
+                    if let Audio::Tune { id, .. } = app.audio() {
+                        app.audio_started(id, start);
+                    }
+                    at = start + Duration::from_secs_f32(secs);
+                    app.tick(at);
+                }
             }
             Some("library") => app.open_library(),
             _ => {}
@@ -185,6 +235,7 @@ fn run(mut app: App, fonts: &mut Fonts) {
     let mut router = KeyRouter::default();
     let mut canvas = Canvas::new(SCREEN_W, SCREEN_H, 0);
     let mut playing: Option<Playing> = None;
+    let mut pacing = pacing::Pacing::default();
     while !app.want_quit && !gh0st::quit_requested() {
         let now = Instant::now();
         match shell.follow(now, &mut keypads, &mut router, Keypad::discover) {
@@ -219,14 +270,24 @@ fn run(mut app: App, fonts: &mut Fonts) {
             }
         }
         if shell.frame(app.take_dirty(), now) {
+            let start = Instant::now();
             screens::render(&mut canvas, fonts, &app.view(now));
+            let drawn = Instant::now();
             if let Err(e) = framebuffer.present(&canvas) {
                 eprintln!("zeroaicomposer: framebuffer: {e}");
             }
+            if app.riding() {
+                pacing.frame(start, drawn - start, drawn.elapsed());
+            }
         }
-        shell.sleep(keypads.iter().map(Keypad::fd), now);
+        if !app.riding() {
+            pacing.report();
+        }
+        let after = Instant::now();
+        shell.sleep(keypads.iter().map(Keypad::fd), after, if shell.behind { None } else { app.due(after) });
     }
     drop(playing); // no player left behind
+    pacing.report();
     app.shutdown();
     // leave a black screen rather than the last picture
     canvas.fill_rect(0, 0, SCREEN_W, SCREEN_H, 0);

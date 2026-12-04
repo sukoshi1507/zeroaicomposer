@@ -33,6 +33,7 @@ pub enum Screen<'a> {
     /// `menu`: the line of the export menu, when it is open.
     Player { tune: &'a Tune, phase: Phase, repeat: bool, menu: Option<usize> },
     Library { entries: &'a [Entry], selected: usize, confirm: bool },
+    Surf(crate::surf::Scene<'a>),
     /// Seconds since the start of the demo. It covers everything.
     Help { t: f32 },
 }
@@ -53,6 +54,9 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
     if let Screen::Help { t } = v.screen {
         return crate::demo::render(canvas, fonts, v.lang, t);
     }
+    if let Screen::Surf(scene) = v.screen {
+        return crate::surf::render(&mut Painter { canvas, fonts }, v.lang, scene);
+    }
     canvas.fill_rect(0, 0, SCREEN_W, SCREEN_H, BACKGROUND);
     let mut p = Painter { canvas, fonts };
     p.frame();
@@ -65,7 +69,7 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
             }
         }
         Screen::Library { entries, selected, confirm } => library(&mut p, v, entries, *selected, *confirm),
-        Screen::Help { .. } => {}
+        Screen::Surf(_) | Screen::Help { .. } => {}
     }
 }
 
@@ -75,11 +79,11 @@ pub fn hints(lang: Lang, screen: &Screen) -> Vec<(&'static str, &'static str)> {
     match screen {
         Screen::Studio { .. } => vec![("Ent", s(Str::KeyCompose)), ("L", s(Str::KeyLibrary)), ("H", s(Str::KeyHelp)), ("Esc", s(Str::KeyQuit))],
         Screen::Player { menu: Some(_), .. } => vec![("Ent", s(Str::KeyExport)), ("Esc", s(Str::KeyBack))],
-        Screen::Player { .. } => vec![("Ent", s(Str::KeyNew)), ("S", s(Str::KeySave)), ("E", s(Str::KeyExport)), ("Esc", s(Str::KeyBack))],
+        Screen::Player { .. } => vec![("Ent", s(Str::KeyNew)), ("S", s(Str::KeySave)), ("E", s(Str::KeyExport)), ("G", s(Str::KeySurf)), ("Esc", s(Str::KeyBack))],
         Screen::Library { confirm: true, .. } => vec![("Ent", s(Str::KeyYes)), ("Esc", s(Str::KeyNo))],
         Screen::Library { entries: [], .. } => vec![("Esc", s(Str::KeyBack))],
         Screen::Library { .. } => vec![("Ent", s(Str::KeyPlay)), ("D", s(Str::KeyDelete)), ("Esc", s(Str::KeyBack))],
-        Screen::Help { .. } => Vec::new(),
+        Screen::Surf(_) | Screen::Help { .. } => Vec::new(),
     }
 }
 
@@ -122,7 +126,7 @@ fn studio(p: &mut Painter, v: &View, s: &Settings, row: usize) {
         };
         match what {
             Row::Style => word(p, style_name(l, s.style)),
-            Row::Length => word(p, tr(l, [Str::LengthShort, Str::LengthMedium, Str::LengthLong][s.form as usize])),
+            Row::Length => word(p, tr(l, [Str::LengthShort, Str::LengthMedium, Str::LengthLong, Str::LengthVeryLong, Str::LengthEpic][s.form as usize])),
             Row::Band => word(p, tr(l, if s.band { Str::Band } else { Str::Solo })),
             Row::Sound => word(p, sound_name(s.sound)),
             Row::Key => word(p, s.key.map_or(tr(l, Str::Random), |k| NOTE_NAMES[usize::from(k % 12)])),
@@ -175,25 +179,32 @@ fn plan(p: &mut Painter, l: Lang, tune: &Tune, at: Option<f32>, y: i32) {
     } else {
         sections(tune.form).iter().map(|&(s, bars)| (if s == Section::Ending { tr(l, Str::SectionEnd) } else { s.label() }, bars as f32)).collect()
     };
-    let whole: f32 = parts.iter().map(|part| part.1).sum();
+    // with many sections, the intro and the last bar get a box as wide as the others, or their names would not fit
+    let many = parts.len() > 6;
+    let wide = |bars: f32| if many { bars.max(8.0) } else { bars };
+    let whole: f32 = parts.iter().map(|part| wide(part.1)).sum();
     let x_of = |bars: f32| 40 + (272.0 * bars / whole).round() as i32;
-    let mut before = 0.0;
+    // in widths, and in bars heard
+    let (mut before, mut played) = (0.0, 0.0);
     for (i, &(name, bars)) in parts.iter().enumerate() {
-        let (left, mut right) = (x_of(before), x_of(before + bars));
+        let (left, mut right) = (x_of(before), x_of(before + wide(bars)));
         // the last box is a single bar: wide enough for its name, taken from the one before
-        let left = if i + 1 == parts.len() && parts.len() > 1 { left.min(right - 22) } else { left };
-        if i + 2 == parts.len() {
+        let left = if i + 1 == parts.len() && parts.len() > 1 && !many { left.min(right - 22) } else { left };
+        if i + 2 == parts.len() && !many {
             right = right.min(x_of(whole) - 22);
         }
-        let heard = at.map(|a| a / bar - before);
+        let heard = at.map(|a| a / bar - played);
         let here = heard.is_some_and(|h| h >= 0.0 && h < bars);
         p.canvas.bordered(left, y, right - left - 1, 13, SURFACE, 1, if here { PRIMARY } else { BORDER });
         if let Some(h) = heard.filter(|h| *h > 0.0) {
             let filled = ((right - left - 3) as f32 * (h / bars).min(1.0)) as i32;
             p.rect(left + 1, y + 1, filled, 11, if here { ACCENT } else { SELECTED_ROW });
         }
+        let short: String = name.chars().take(2).collect();
+        let name = if p.fonts.width(name, 9, here) < right - left - 1 { name } else { &short };
         p.text_centered(name, 9, here, if here { TEXT } else { DIM }, left, y + 1, right - left - 1, 11);
-        before += bars;
+        before += wide(bars);
+        played += bars;
     }
 }
 
@@ -212,12 +223,17 @@ pub struct Roll {
     pub span: f32,
 }
 
-/// The part of a piece worth showing at `at`: a section of a long form, else 8 bars at a time.
+/// The part of a piece worth showing at `at`: a section of a long form, else 8 bars at a time. The lead is silent in
+/// an introduction, so the theme it leads to is shown with it.
 pub fn window(tune: &Tune, at: f32) -> (f32, f32) {
     let page = PHRASE as f32;
     if tune.form != Form::Short {
         let (section, first, len) = section_at(tune.form, (at.max(0.0) as usize) / BAR_STEPS);
-        let len = if section == Section::Ending { 8 } else { len };
+        let len = match section {
+            Section::Intro => len + section_at(tune.form, first + len).2,
+            Section::Ending => 8,
+            _ => len,
+        };
         return ((first * BAR_STEPS) as f32, (len * BAR_STEPS) as f32);
     }
     if tune.length() <= page {
@@ -428,7 +444,8 @@ mod tests {
     #[test]
     fn long_pieces_are_shown_a_section_at_a_time() {
         let long = song::compose(&Settings { form: Form::Long, ..Settings::default() }, 5);
-        assert_eq!(window(&long, 0.0), (0.0, 64.0));
+        assert_eq!(window(&long, 0.0), (0.0, 192.0), "the introduction and the theme to come");
+        assert!(long.notes.iter().any(|n| n.midi.is_some() && n.start < 192.0));
         assert_eq!(window(&long, 70.0), (64.0, 128.0));
         assert_eq!(window(&long, 590.0), (576.0, 128.0));
         let mut file = long.clone();
@@ -443,6 +460,45 @@ mod tests {
             let r = Roll::fit(&t, 40, 26, 272, 100);
             assert!(r.hi >= r.lo + 24 && t.notes.iter().filter_map(|n| n.midi).all(|m| (r.lo..=r.hi).contains(&m)), "style {style}");
             assert!(r.y_at(r.hi) == 26 && r.y_at(r.lo) + 2 <= 126 && r.x_at(128.0) == 312, "style {style}");
+        }
+    }
+
+    #[test]
+    fn the_surf_renders_at_every_moment_in_every_language() {
+        use crate::surf::{level_name, Road, Scene};
+        use crate::scenery::Theme;
+        use zeroaicomposer_core::surf::{Level, Run, Track, LEVELS};
+        let tune = song::compose(&Settings { style: 8, form: Form::Long, ..Settings::default() }, 4);
+        let track = Track::from_tune(&tune, Level::Expert);
+        let worlds = [Theme::City, Theme::Canyon, Theme::Ocean, Theme::Space].map(|theme| Road::new(&track, theme));
+        for lang in LANGS {
+            let Ok(fonts) = Fonts::load(lang) else { return };
+            // everything written on the panels fits in them
+            for word in [Str::SurfHow, Str::SurfTune, Str::SurfPick, Str::SurfGo, Str::SurfAgain, Str::SurfNoRecord, Str::SurfCity, Str::SurfCanyon, Str::SurfOcean, Str::SurfSpace] {
+                assert!(fonts.width(tr(lang, word), 10, true) <= SCREEN_W - 64, "{lang:?} {word:?}");
+            }
+            for level in LEVELS {
+                assert!(fonts.width(tr(lang, level_name(level)), 10, true) <= 80, "{lang:?}");
+            }
+            let mut c = Canvas::new(SCREEN_W, SCREEN_H, 0);
+            for road in &worlds {
+                let mut run = Run::new(&track);
+                let mut show = |run: &Run, phase, menu, best, record| {
+                    let scene = Scene { title: &tune.title, track: &track, road, run, phase, menu, level: Level::Expert, best, record, shift: Some(-40) };
+                    render(&mut c, &fonts, &View { lang, screen: Screen::Surf(scene), banner: None })
+                };
+                show(&run, Phase::Done, true, None, false);
+                show(&run, Phase::Done, true, Some(1230), false);
+                show(&run, Phase::Preparing, false, None, false);
+                for i in 0..40 {
+                    let secs = track.length * i as f32 / 39.0;
+                    run.steer(&track, secs, if i % 5 < 2 { -1 } else { 1 });
+                    run.boosted_at = (i % 7 == 0).then_some(secs - 0.1);
+                    show(&run, Phase::Playing { secs }, false, Some(900), false);
+                }
+                show(&run, Phase::Done, false, Some(2000), true);
+                show(&run, Phase::Done, false, Some(2000), false);
+            }
         }
     }
 

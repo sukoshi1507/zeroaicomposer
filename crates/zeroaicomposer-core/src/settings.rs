@@ -115,7 +115,7 @@ impl Settings {
         let blend = self.second.map(|s| (usize::from(s), f32::from(self.share) / 100.0));
         let temperature = TEMPERATURES[usize::from(self.boldness.min(BOLDNESS - 1))];
         let key = self.key.unwrap_or(((random >> 32) % 12) as u8);
-        (Order { style: usize::from(self.style), blend, temperature, seed: random as u32 }, key)
+        (Order { style: usize::from(self.style), blend, temperature, seed: random as u32, mode: None }, key)
     }
 
     /// One `name value` line per setting; `-` stands for none or any.

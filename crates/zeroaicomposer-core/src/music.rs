@@ -58,9 +58,13 @@ pub enum Form {
     Medium,
     /// Intro, A, A', B, A and a last bar.
     Long,
+    /// The long one with a second movement: new themes C, C' and a bridge D before A comes back for good.
+    VeryLong,
+    /// With a third movement too: E, E', then B and A.
+    Epic,
 }
 
-pub const FORMS: [Form; 3] = [Form::Short, Form::Medium, Form::Long];
+pub const FORMS: [Form; 5] = [Form::Short, Form::Medium, Form::Long, Form::VeryLong, Form::Epic];
 
 /// The voice the piece is played with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -84,7 +88,7 @@ pub const TIMBRES: [Timbre; 7] =
 
 impl Form {
     fn word(self) -> &'static str {
-        ["short", "medium", "long"][self as usize]
+        ["short", "medium", "long", "verylong", "epic"][self as usize]
     }
 }
 

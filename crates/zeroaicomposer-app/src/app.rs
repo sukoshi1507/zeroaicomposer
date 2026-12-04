@@ -11,9 +11,13 @@ use zeroaicomposer_core::library::{self, Entry};
 use zeroaicomposer_core::music::{Tune, TIMBRES};
 use zeroaicomposer_core::settings::{self, Settings, ROWS};
 use zeroaicomposer_core::song;
+use zeroaicomposer_core::scores;
+use zeroaicomposer_core::surf::{Level, Run, Track, LEVELS};
 use zeroaicomposer_ui::demo::TIMELINE;
 use zeroaicomposer_ui::i18n::{tr, Lang, Str};
 use zeroaicomposer_ui::screens::{Phase, Screen, View};
+use zeroaicomposer_ui::scenery::Theme;
+use zeroaicomposer_ui::surf::{Road, Scene};
 
 pub const BANNER: Duration = Duration::from_millis(1800);
 /// About 25 pictures a second while something moves.
@@ -28,6 +32,15 @@ const LATENCY: f32 = 0.1;
 const TAIL: f32 = 0.45;
 /// A demo left open stops keeping the screen on after this many turns.
 const AWAKE_TURNS: f32 = 2.0;
+/// The road is shown this long between the choice of the level and the start.
+pub const READY: Duration = Duration::from_millis(1500);
+/// A ride moves at 30 pictures a second.
+const RIDE_FRAME: Duration = Duration::from_millis(33);
+/// Steps and limit of the shift of the picture against the sound, in milliseconds.
+const SHIFT_STEP: i32 = 20;
+const SHIFT_MOST: i32 = 400;
+/// The shift stays written this long.
+const SHIFT_SHOWN: Duration = Duration::from_millis(1500);
 
 enum Step {
     Writing(Instant),
@@ -47,6 +60,37 @@ struct Playback {
     from_library: bool,
     /// The line of the export menu, when it is open.
     menu: Option<usize>,
+    /// The piece is being surfed.
+    ride: Option<Box<Ride>>,
+}
+
+struct Ride {
+    track: Track,
+    road: Road,
+    run: Run,
+    /// Before the start, while the level is picked.
+    menu: bool,
+    /// Until the sound is asked for.
+    waiting: Option<Instant>,
+    /// What names this ride among the kept scores, the best of them, and whether the ride that ended made it.
+    key: u64,
+    best: Option<u32>,
+    record: bool,
+}
+
+impl Ride {
+    fn new(tune: &Tune, level: Level, scores: Option<&std::path::Path>) -> Box<Ride> {
+        let track = Track::from_tune(tune, level);
+        let (road, run) = (Road::new(&track, Theme::of_style(tune.style)), Run::new(&track));
+        let key = scores::ride(tune, level);
+        let best = scores.and_then(|path| scores::best(path, key));
+        Box::new(Ride { track, road, run, menu: true, waiting: None, key, best, record: false })
+    }
+}
+
+/// Seconds of the sound already heard, `since` it was sent; the picture of a ride is `shift` milliseconds later.
+fn heard(since: Instant, now: Instant, shift: i32) -> f32 {
+    (now.duration_since(since).as_secs_f32() - LATENCY - shift as f32 / 1000.0).max(0.0)
 }
 
 impl Playback {
@@ -91,6 +135,10 @@ pub struct App {
     mode: Mode,
     shelf: Shelf,
     help: Option<Help>,
+    /// How much later than usual the picture of a ride is, in milliseconds, and when that was last set.
+    shift: i32,
+    shifted: Option<Instant>,
+    level: Level,
     pub muted: bool,
     banner: Option<(String, bool, Instant)>,
     /// Where the melodies are kept.
@@ -118,6 +166,9 @@ impl App {
             mode: Mode::Studio,
             shelf: Shelf { entries: Vec::new(), selected: 0, confirm: false },
             help: None,
+            shift: read("surf").and_then(|t| t.trim().parse().ok()).map_or(0, |ms: i32| ms.clamp(-SHIFT_MOST, SHIFT_MOST)),
+            shifted: None,
+            level: read("surf_level").and_then(|t| t.trim().parse::<usize>().ok()).and_then(|i| LEVELS.get(i).copied()).unwrap_or_default(),
             muted: false,
             banner: None,
             exports: melodies.as_ref().map(|m| m.with_file_name("exports")),
@@ -140,8 +191,8 @@ impl App {
             Step::Writing(since) => Phase::Writing { shown: ((now.duration_since(since).as_micros() / p.pen().as_micros().max(1)) as usize).min(p.tune.notes.len()) },
             Step::Preparing => Phase::Preparing,
             Step::Playing(since) => {
-                let secs = (now.duration_since(since).as_secs_f32() - LATENCY).max(0.0);
-                Phase::Playing { secs: if self.settings.repeat { secs % p.tune.seconds().max(0.1) } else { secs } }
+                let secs = heard(since, now, if p.ride.is_some() { self.shift } else { 0 });
+                Phase::Playing { secs: if self.settings.repeat && p.ride.is_none() { secs % p.tune.seconds().max(0.1) } else { secs } }
             }
             Step::Done => Phase::Done,
         }
@@ -151,6 +202,10 @@ impl App {
         let screen = match (&self.help, &self.mode) {
             (Some(_), _) => Screen::Help { t: self.help_time(now).unwrap_or(0.0) },
             (None, Mode::Studio) => Screen::Studio { settings: &self.settings, row: self.row },
+            (None, Mode::Player(p @ Playback { ride: Some(r), .. })) => {
+                let shift = self.shifted.filter(|at| now.duration_since(*at) < SHIFT_SHOWN).map(|_| self.shift);
+                Screen::Surf(Scene { title: &p.tune.title, track: &r.track, road: &r.road, run: &r.run, phase: self.phase(p, now), menu: r.menu, level: self.level, best: r.best, record: r.record, shift })
+            }
             (None, Mode::Player(p)) => Screen::Player { tune: &p.tune, phase: self.phase(p, now), repeat: self.settings.repeat, menu: p.menu },
             (None, Mode::Library) => Screen::Library { entries: &self.shelf.entries, selected: self.shelf.selected, confirm: self.shelf.confirm },
         };
@@ -163,8 +218,8 @@ impl App {
             return if self.muted { Audio::Silence } else { Audio::Demo { jumps: h.jumps, offset: h.offset.rem_euclid(TIMELINE.length()) } };
         }
         match &self.mode {
-            Mode::Player(p) if matches!(p.step, Step::Preparing | Step::Playing(_)) => {
-                Audio::Tune { id: p.id, tune: &p.tune, volume: self.settings.volume, repeat: self.settings.repeat }
+            Mode::Player(p) if matches!(p.step, Step::Preparing | Step::Playing(_)) && !p.ride.as_ref().is_some_and(|r| r.waiting.is_some()) => {
+                Audio::Tune { id: p.id, tune: &p.tune, volume: self.settings.volume, repeat: self.settings.repeat && p.ride.is_none() }
             }
             _ => Audio::Silence,
         }
@@ -182,6 +237,7 @@ impl App {
     pub fn suspend(&mut self) {
         if let Mode::Player(p) = &mut self.mode {
             p.step = Step::Done;
+            p.ride = None;
         }
     }
 
@@ -195,8 +251,28 @@ impl App {
         }
     }
 
+    /// A ride has reached the end: its score is kept if it is the best of its kind.
+    fn finish(&mut self) {
+        // a capture, which has no settings, keeps nothing
+        let path = self.config.as_ref().and(self.scores());
+        let Mode::Player(Playback { ride: Some(r), .. }) = &mut self.mode else { return };
+        r.run.advance(&r.track, r.track.length + 1.0);
+        let Some(path) = path else { return };
+        match scores::keep(&path, r.key, r.run.score) {
+            Ok(true) => (r.best, r.record) = (Some(r.run.score), true),
+            Ok(false) => {}
+            Err(e) => eprintln!("zeroaicomposer: the score could not be saved: {e}"),
+        }
+    }
+
+    /// Where the best scores are kept: beside the melodies.
+    fn scores(&self) -> Option<PathBuf> {
+        self.melodies.as_ref().map(|m| m.with_file_name("scores"))
+    }
+
     pub fn tick(&mut self, now: Instant) {
         let mut moving = self.help.is_some();
+        let mut ended = false;
         if let Mode::Player(p) = &mut self.mode {
             match p.step {
                 Step::Writing(since) => {
@@ -208,18 +284,32 @@ impl App {
                         self.dirty = true;
                     }
                 }
-                Step::Preparing => moving = true,
+                Step::Preparing => {
+                    moving = true;
+                    if let Some(r) = &mut p.ride {
+                        if r.waiting.is_some_and(|since| now.duration_since(since) >= READY) {
+                            r.waiting = None;
+                        }
+                    }
+                }
                 Step::Playing(since) => {
                     moving = true;
-                    if !self.settings.repeat && now.duration_since(since).as_secs_f32() >= p.tune.seconds() + LATENCY + TAIL {
+                    if let Some(r) = &mut p.ride {
+                        r.run.advance(&r.track, heard(since, now, self.shift));
+                    }
+                    if (p.ride.is_some() || !self.settings.repeat) && now.duration_since(since).as_secs_f32() >= p.tune.seconds() + LATENCY + TAIL {
                         p.step = Step::Done;
                         self.dirty = true;
+                        ended = true;
                     }
                 }
                 Step::Done => {}
             }
         }
-        if moving && now.duration_since(self.frame) >= FRAME {
+        if ended {
+            self.finish();
+        }
+        if moving && now.duration_since(self.frame) >= self.period() {
             self.frame = now;
             self.dirty = true;
         }
@@ -227,6 +317,24 @@ impl App {
             self.banner = None;
             self.dirty = true;
         }
+    }
+
+    fn period(&self) -> Duration {
+        match &self.mode {
+            Mode::Player(Playback { ride: Some(_), .. }) if self.help.is_none() => RIDE_FRAME,
+            _ => FRAME,
+        }
+    }
+
+    /// How long until the next picture is due, while something moves: the main loop must not oversleep it.
+    pub fn due(&self, now: Instant) -> Option<Duration> {
+        let moving = self.help.is_some() || matches!(&self.mode, Mode::Player(p) if !matches!(p.step, Step::Done));
+        moving.then(|| self.period().saturating_sub(now.duration_since(self.frame)))
+    }
+
+    /// A ride is under way, sound and all.
+    pub fn riding(&self) -> bool {
+        self.help.is_none() && matches!(&self.mode, Mode::Player(Playback { ride: Some(_), step: Step::Playing(_), .. }))
     }
 
     pub fn open_help(&mut self, now: Instant, offset: f32) {
@@ -262,7 +370,7 @@ impl App {
         self.store("settings", &s);
         let tune = song::compose(&self.settings, (self.random)());
         self.plays += 1;
-        self.mode = Mode::Player(Playback { tune, step: Step::Writing(now), id: self.plays, saved: None, from_library: false, menu: None });
+        self.mode = Mode::Player(Playback { tune, step: Step::Writing(now), id: self.plays, saved: None, from_library: false, menu: None, ride: None });
         self.banner = None;
         self.dirty = true;
     }
@@ -328,6 +436,61 @@ impl App {
             self.plays += 1;
             p.id = self.plays;
             p.step = Step::Preparing;
+        }
+    }
+
+    /// Opens the surf of the melody of the player: the level is picked before it starts.
+    fn surf(&mut self) {
+        let scores = self.scores();
+        let level = self.level;
+        let Mode::Player(p) = &mut self.mode else { return };
+        if matches!(p.step, Step::Writing(_)) {
+            return;
+        }
+        p.ride = Some(Ride::new(&p.tune, level, scores.as_deref()));
+        p.step = Step::Done;
+        self.banner = None;
+    }
+
+    /// Starts the ride from the top, after a moment to get ready.
+    fn start_ride(&mut self, now: Instant) {
+        let Mode::Player(p) = &mut self.mode else { return };
+        let Some(r) = &mut p.ride else { return };
+        r.run = Run::new(&r.track);
+        (r.menu, r.record, r.waiting) = (false, false, Some(now));
+        self.replay();
+    }
+
+    fn on_surf_key(&mut self, key: Key, now: Instant) {
+        let Mode::Player(p) = &mut self.mode else { return };
+        let Some(r) = &mut p.ride else { return };
+        let over = matches!(p.step, Step::Done);
+        match (key, &p.step) {
+            (Key::Left, Step::Playing(since)) => r.run.steer(&r.track, heard(*since, now, self.shift), -1),
+            (Key::Right, Step::Playing(since)) => r.run.steer(&r.track, heard(*since, now, self.shift), 1),
+            // before the start the sides pick the level; after the end they lead back there
+            (Key::Left | Key::Right, _) if over => {
+                if r.menu {
+                    self.level = self.level.turned(if key == Key::Left { -1 } else { 1 });
+                    let text = (self.level as usize).to_string();
+                    self.store("surf_level", &text);
+                }
+                self.surf();
+            }
+            // up: the picture was ahead of the sound, it comes later
+            (Key::Up | Key::Down, _) => {
+                let side = if key == Key::Up { SHIFT_STEP } else { -SHIFT_STEP };
+                self.shift = (self.shift + side).clamp(-SHIFT_MOST, SHIFT_MOST);
+                self.shifted = Some(now);
+                let text = self.shift.to_string();
+                self.store("surf", &text);
+            }
+            (Key::Enter, _) => self.start_ride(now),
+            (Key::Esc | Key::Char('g'), _) => {
+                p.ride = None;
+                p.step = Step::Done;
+            }
+            _ => {}
         }
     }
 
@@ -428,6 +591,9 @@ impl App {
 
     fn on_player_key(&mut self, key: Key, now: Instant) {
         let Mode::Player(p) = &mut self.mode else { return };
+        if p.ride.is_some() {
+            return self.on_surf_key(key, now);
+        }
         if let Some(line) = p.menu {
             let n = FORMATS.len();
             match key {
@@ -462,6 +628,7 @@ impl App {
                     self.replay();
                 }
             }
+            Key::Char('g') => self.surf(),
             Key::Char('l') => self.open_library(),
             Key::Esc => {
                 if p.from_library {
@@ -507,7 +674,7 @@ impl App {
             Key::Enter => {
                 if let Some(e) = self.shelf.entries.get(self.shelf.selected) {
                     self.plays += 1;
-                    self.mode = Mode::Player(Playback { tune: e.tune.clone(), step: Step::Preparing, id: self.plays, saved: Some(e.name.clone()), from_library: true, menu: None });
+                    self.mode = Mode::Player(Playback { tune: e.tune.clone(), step: Step::Preparing, id: self.plays, saved: Some(e.name.clone()), from_library: true, menu: None, ride: None });
                     self.banner = None;
                 }
             }
@@ -646,6 +813,83 @@ mod tests {
         a.on_key(Key::Esc, after);
         assert!(matches!(a.view(after).screen, Screen::Player { menu: None, .. }));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn ride<'a>(app: &'a App, now: Instant) -> Scene<'a> {
+        match app.view(now).screen {
+            Screen::Surf(scene) => scene,
+            _ => panic!("not surfing"),
+        }
+    }
+
+    /// Starts the ride whose menu is open; the instant its sound begins.
+    fn go(a: &mut App, t: Instant) -> Instant {
+        a.on_key(Key::Enter, t);
+        assert!(matches!(a.audio(), Audio::Silence), "a moment to get ready");
+        let t = t + READY;
+        a.tick(t);
+        let Audio::Tune { id, repeat: false, .. } = a.audio() else { panic!("a ride is heard once") };
+        a.audio_started(id, t);
+        t
+    }
+
+    #[test]
+    fn a_melody_can_be_surfed_to_the_end_and_left() {
+        let (dir, t) = (tmp("surf"), Instant::now());
+        let mut a = app(&dir, t);
+        a.on_key(Key::Enter, t);
+        a.on_key(Key::Char('g'), t); // not while it writes
+        let t = t + secs(4);
+        a.tick(t);
+        a.settings.repeat = true;
+        a.on_key(Key::Char('G'), t);
+        let s = ride(&a, t);
+        assert!(s.menu && s.level == Level::Normal && s.best.is_none());
+        let notes = s.track.notes();
+        assert!(matches!(a.audio(), Audio::Silence) && !a.keeps_awake(t) && a.due(t).is_none(), "the menu waits quietly");
+        a.on_key(Key::Right, t);
+        assert!(ride(&a, t).level == Level::Expert && ride(&a, t).track.notes() >= notes);
+        a.on_key(Key::Right, t);
+        a.on_key(Key::Char('z'), t);
+        assert_eq!(app(&dir, t).level, Level::Normal, "kept");
+        let t = go(&mut a, t);
+        a.on_key(Key::Char('z'), t + secs(1));
+        assert_eq!(ride(&a, t).run.lane, 0);
+        a.on_key(Key::Char('c'), t + secs(1));
+        a.on_key(Key::Right, t + secs(1));
+        assert_eq!(ride(&a, t).run.lane, 2);
+        assert!(a.riding() && a.due(t + secs(1)).is_some());
+        for _ in 0..2 {
+            a.on_key(Key::Char('f'), t + secs(1));
+        }
+        let s = ride(&a, t + secs(1));
+        assert!(s.shift == Some(40) && matches!(s.phase, Phase::Playing { secs } if secs < 0.87));
+        a.on_key(Key::Down, t + secs(1));
+        assert!(ride(&a, t + secs(9)).shift.is_none());
+        assert_eq!(app(&dir, t).shift, 20, "kept");
+        let end = t + secs(90);
+        a.tick(end);
+        let s = ride(&a, end);
+        assert!(!s.menu && s.record && s.run.picked > 0 && s.best == Some(s.run.score) && matches!(s.phase, Phase::Done));
+        let first = s.run.score;
+        assert!(matches!(a.audio(), Audio::Silence) && !a.keeps_awake(end));
+        // once more, without moving: no better
+        let again = go(&mut a, end);
+        assert_eq!(ride(&a, again).run.score, 0);
+        let end = again + secs(90);
+        a.tick(end);
+        let s = ride(&a, end);
+        assert_eq!(s.record, s.run.score > first);
+        // back to the menu, where the best is shown
+        a.on_key(Key::Left, end);
+        let s = ride(&a, end);
+        assert!(s.menu && s.level == Level::Normal && s.best >= Some(first));
+        a.on_key(Key::Esc, end);
+        assert!(matches!(a.view(end).screen, Screen::Player { phase: Phase::Done, .. }) && !a.want_quit);
+        a.on_key(Key::Char('g'), end);
+        a.suspend(); // another app in front: the ride is over
+        assert!(matches!(a.view(end).screen, Screen::Player { .. }));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

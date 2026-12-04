@@ -17,7 +17,9 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
 - Sixteen styles, from jazz to techno: bossa, blues, Celtic, chiptune, classical, folk, funk, game, hip-hop, lo-fi,
   phonk, reggae, rock, synthwave among them.
 - A second style can be mixed in (10 to 90 %); boldness in five steps, any key or a random one, four volumes.
-- Three lengths: short (8 bars), medium (16, A A'), long (intro, A, A', B, A, ending: 37 bars).
+- Five lengths: short (8 bars), medium (16, A A'), long (intro, A, A', B, A, ending: 37 bars), longer (69: a second
+  movement with new themes C, C' and a bridge D before A comes back) and epic (101: a third one with E, E', then B and
+  A). At 135 bpm that is about 1, 2 and 3 minutes for the last three.
 - Six melodies are written for each one asked for, and the best is kept.
 - Solo, or with a band: bass, accompaniment and drums in the manner of the style, on the chords the melody was
   written over (found under the melody for files brought from elsewhere). The band follows the sections: pads in the
@@ -32,6 +34,12 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
 - The notes appear on a piano roll as they are written, then play with a playhead over a plan of the piece, section by section.
 - Keep the melodies you like; play or delete them in the library.
 - Export: MIDI, NES (`.nes`, `.nsf`), Game Boy (`.gb`, `.gbs`), Master System and Mega Drive (`.vgm`).
+- Surf (`G`): ride the melody on a 3D track of three lanes, in the manner of music racing and anti-gravity games. Pick
+  up its strongest notes, avoid the blocks. The track bends and banks, climbs while the music holds back, plunges and
+  speeds up when it breaks out, and throws the ship off its crests; lines and gates cross it on the beats. Chains of
+  notes raise the multiplier in a burst of speed, loud parts shake the picture. Each family of styles has its world: a
+  city at night, a canyon at dusk, a sea with its islands, rings in space. Three levels, and the best score of each
+  melody is kept at each.
 - Help (`H`): a demoscene show with its own tune, "Gradient Dreams" (32 bars, 135 bpm). Its lead is written by the
   network, and one scene shows its 160 neurons as they were for each note you hear.
 - French, English, Japanese and Simplified Chinese (`F2`).
@@ -50,7 +58,11 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
 | | A | with or without the band |
 | | O | loop |
 | | E | export (keeps the melody first) |
+| | G | surf the melody |
 | | L / Esc | library / back |
+| Surf | Left / Right | before the start: level (kept); riding: change lane; at the end: back to the levels |
+| | Up / Down | make the picture later / earlier than the sound, by 20 ms (kept) |
+| | Enter / Esc or G | start, or again from the top / back to the player |
 | Library | Enter / D | play / delete |
 | Help | Left / Right, M, Esc | scene, music, close |
 | Everywhere | H, F2, PrintScreen | help, language, screenshot |
@@ -81,7 +93,8 @@ listed. Settings of earlier versions start again from the defaults. Nothing is e
 | Mega Drive | `.vgm` | register log of the YM2612 (FM) and the SN76489 |
 
 The ROMs show a plain screen and play the piece in a loop. The players are a few dozen bytes of 6502 and SM83,
-assembled by the app (`export/chips.rs`).
+assembled by the app (`export/chips.rs`). An epic piece does not fit as written: its repeated passages are then stored
+once, and a slightly longer player calls them back.
 
 ## The console sounds
 

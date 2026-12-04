@@ -61,7 +61,7 @@ pub struct Score {
 /// The notes and chords of one section, moved to A.
 fn write_section(s: &Section) -> (Vec<LeadNote>, Vec<Chord>) {
     // A' is the second section: A has to be written before it
-    let piece = compose_sections(&Order { style: s.style, blend: None, temperature: s.temperature, seed: s.seed }, 2);
+    let piece = compose_sections(&Order { style: s.style, blend: None, temperature: s.temperature, seed: s.seed, mode: None }, 2);
     let mut at = 0;
     let mut notes = Vec::new();
     for (&(pitch, len), &neurons) in piece.sections[1].iter().zip(&piece.memory[1]) {

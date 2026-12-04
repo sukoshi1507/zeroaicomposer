@@ -31,7 +31,7 @@ fn the_scores_are_those_of_pytorch() {
 fn every_style_writes_whole_bars_repeats_a_and_comes_home() {
     for style in 0..STYLE_COUNT {
         for seed in 1..6 {
-            let order = Order { style, blend: (seed == 5).then_some(((style + 3) % STYLE_COUNT, 0.4)), temperature: 1.0, seed };
+            let order = Order { style, blend: (seed == 5).then_some(((style + 3) % STYLE_COUNT, 0.4)), temperature: 1.0, seed, mode: None };
             let p = compose(&order);
             assert_eq!(p, compose(&order), "the same seed, the same piece");
             assert_eq!(p.chords.len(), PIECE_BARS);

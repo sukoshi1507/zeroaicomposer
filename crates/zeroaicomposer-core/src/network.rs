@@ -192,6 +192,8 @@ pub struct Order {
     pub blend: Option<(usize, f32)>,
     pub temperature: f32,
     pub seed: u32,
+    /// The mode to write in, to go on from another piece; the seed picks one otherwise.
+    pub mode: Option<usize>,
 }
 
 /// A note or a rest: semitones around the tonic, and sixteenths.
@@ -200,6 +202,8 @@ pub type Written = (Option<i8>, u8);
 /// 32 bars in C: the chords, then the notes of A, A', B and the last A.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
+    /// The mode it is written in: scale and chord progressions.
+    pub mode: usize,
     pub bpm: u16,
     pub swing: u8,
     pub chords: Vec<Chord>,
@@ -254,7 +258,8 @@ pub fn compose(order: &Order) -> Piece {
 pub fn compose_sections(order: &Order, count: usize) -> Piece {
     let mut dice = Dice::new(u64::from(order.seed));
     let style = &STYLES[order.style % STYLE_COUNT];
-    let mode = style.first_mode + dice.below(style.modes);
+    let drawn = style.first_mode + dice.below(style.modes);
+    let mode = order.mode.unwrap_or(drawn);
     let mut modes = vec![(mode, 1.0)];
     let mut bpm = f32::from(style.bpm.0) + dice.below(usize::from(style.bpm.1 - style.bpm.0) + 1) as f32;
     if let Some((other, share)) = order.blend {
@@ -308,5 +313,5 @@ pub fn compose_sections(order: &Order, count: usize) -> Piece {
             come_home(notes);
         }
     }
-    Piece { bpm: bpm.round() as u16, swing: style.swing, chords, sections, memory }
+    Piece { mode, bpm: bpm.round() as u16, swing: style.swing, chords, sections, memory }
 }

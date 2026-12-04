@@ -7,7 +7,7 @@
 use crate::colour;
 use crate::arrange::{bass_note, comp_note, Chord, Drum, Event, Groove, Score};
 use crate::music::{Form, BAR};
-use crate::song::Section;
+use crate::song::{sections, Section};
 
 /// How a style likes to be led.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,12 +64,13 @@ pub fn mood(form: Form, section: Section, first: usize, within: usize, len: usiz
         Section::Intro if last => Mood::Rise,
         Section::Intro => Mood::Air,
         Section::A if form == Form::Short => Mood::Lift,
-        // the A that comes back after the bridge
-        Section::A if first >= 20 => Mood::Peak,
-        Section::A => Mood::Theme,
-        Section::Variation => Mood::Lift,
-        Section::B if within < len / 2 => Mood::Break,
-        Section::B => Mood::Build,
+        // the A that comes back for good, before the last bar; on the way it only lifts
+        Section::A if first >= 20 && first + len + 1 >= sections(form).iter().map(|s| s.1).sum() => Mood::Peak,
+        Section::A if first >= 20 => Mood::Lift,
+        Section::A | Section::C | Section::E => Mood::Theme,
+        Section::Variation | Section::CVariation | Section::EVariation => Mood::Lift,
+        Section::B | Section::D if within < len / 2 => Mood::Break,
+        Section::B | Section::D => Mood::Build,
         Section::Ending => Mood::Ending,
     }
 }

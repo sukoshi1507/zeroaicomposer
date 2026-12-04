@@ -96,9 +96,9 @@ mod tests {
 
     #[test]
     fn the_longest_pieces_of_every_style_fit_every_format() {
-        for style in 0..8 {
+        for style in 0..16 {
             for random in [1u64, 77, 4242] {
-                let mut t = compose(&Settings { style, form: crate::music::Form::Long, boldness: 4, ..Settings::default() }, random);
+                let mut t = compose(&Settings { style, form: crate::music::Form::Epic, boldness: 4, ..Settings::default() }, random);
                 for band in [true, false] {
                     t.band = band;
                     for ext in Format::All.extensions() {

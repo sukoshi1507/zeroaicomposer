@@ -81,7 +81,7 @@ mod tests {
     fn the_piece_kept_is_never_worse_than_the_first_and_is_the_same_each_time() {
         let mut gained = 0.0;
         for style in 0..STYLE_COUNT {
-            let order = Order { style, blend: None, temperature: 0.95, seed: 40 + style as u32 };
+            let order = Order { style, blend: None, temperature: 0.95, seed: 40 + style as u32, mode: None };
             let kept = compose(&order);
             assert_eq!(kept, compose(&order));
             let gain = worth(&kept) - worth(&network::compose(&order));

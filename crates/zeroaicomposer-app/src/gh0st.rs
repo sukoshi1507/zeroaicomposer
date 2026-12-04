@@ -197,10 +197,12 @@ impl Shell {
         true
     }
 
-    /// Sleeps until a key, a message of the shell, a signal, or the next turn of the loop.
-    pub fn sleep(&self, keyboards: impl Iterator<Item = RawFd>, now: Instant) {
+    /// Sleeps until a key, a message of the shell, a signal, the next turn of the loop, or the moment something is `due`.
+    pub fn sleep(&self, keyboards: impl Iterator<Item = RawFd>, now: Instant, due: Option<Duration>) {
         let fds: Vec<RawFd> = keyboards.chain(self.link.fd()).collect();
-        wait(&fds, if self.behind { BEHIND_STEP } else { self.pace.step(now) });
+        // poll counts whole milliseconds: rounded up, or the loop would spin just before the moment
+        let step = due.map_or(self.pace.step(now), |d| self.pace.step(now).min(d + Duration::from_millis(1)));
+        wait(&fds, if self.behind { BEHIND_STEP } else { step });
     }
 }
 

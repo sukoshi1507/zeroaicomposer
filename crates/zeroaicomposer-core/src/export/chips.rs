@@ -4,7 +4,7 @@
 //!
 //! Stream: `register value` pairs, `FE n` ends the frame and waits `n` frames, `FF` starts again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::asm::Asm;
 use crate::arrange::{Drum, Event, Score};
@@ -12,6 +12,8 @@ use crate::music::{swung, Tune};
 
 /// The pulse width of each style's melody, as the register wants it.
 const LEAD_DUTY: [u8; 16] = [1, 2, 2, 2, 1, 1, 2, 0, 2, 0, 1, 2, 0, 2, 1, 1];
+/// `CALL count low high`: play `count` entries found at that address, then go on. Only in packed streams.
+const CALL: u8 = 0xfd;
 const WAIT: u8 = 0xfe;
 const AGAIN: u8 = 0xff;
 /// Frames of silence before the piece starts again.
@@ -86,6 +88,49 @@ fn stream(frames: &Frames) -> Vec<u8> {
     }
     out.extend([WAIT, BREATH as u8, AGAIN]);
     out
+}
+
+/// The shortest repeat worth a call, the longest one a call can say, and how far back candidates are tried.
+const SHORTEST: usize = 3;
+const LONGEST: usize = 254;
+const TRIES: usize = 512;
+
+/// A stream with what comes back said once: a run of entries heard before is replaced by a call to it. `base` is the
+/// address of the first byte. A call only ever reaches entries written out in full, so the players need no stack.
+fn packed(data: &[u8], base: u16) -> Vec<u8> {
+    let (pairs, odd) = data.as_chunks::<2>();
+    // the entries of the result, two bytes each; a call takes two of them and is not written out in full
+    let mut out: Vec<([u8; 2], bool)> = Vec::new();
+    let mut seen: HashMap<[[u8; 2]; SHORTEST], Vec<usize>> = HashMap::new();
+    let mut i = 0;
+    while i < pairs.len() {
+        let (mut long, mut from) = (0, 0);
+        if let Some(at) = pairs.get(i..i + SHORTEST).and_then(|k| seen.get(k)) {
+            for &j in at.iter().rev().take(TRIES) {
+                let n = out[j..].iter().zip(&pairs[i..]).take(LONGEST).take_while(|(o, p)| o.1 && o.0 == **p).count();
+                if n > long {
+                    (long, from) = (n, j);
+                }
+            }
+        }
+        if long >= SHORTEST {
+            let address = (base + 2 * from as u16).to_le_bytes();
+            out.extend([([CALL, long as u8], false), (address, false)]);
+            i += long;
+            continue;
+        }
+        out.push((pairs[i], true));
+        i += 1;
+        if let Some(start) = out.len().checked_sub(SHORTEST) {
+            if out[start..].iter().all(|o| o.1) {
+                seen.entry(std::array::from_fn(|k| out[start + k].0)).or_default().push(start);
+            }
+        }
+    }
+    let mut bytes: Vec<u8> = out.iter().flat_map(|o| o.0).collect();
+    // the odd byte at the end: start again
+    bytes.extend(odd);
+    bytes
 }
 
 // ------------------------------------------------------------------ NES ----
@@ -165,25 +210,41 @@ pub fn nes_frames(tune: &Tune, score: &Score, shaped: bool) -> Frames {
 const NES_ROOM: usize = 0x8000 - 6;
 
 /// The 6502 player at $8000 followed by the stream; the assembler gives the entry points.
-fn nes_program(data: &[u8]) -> Asm {
-    // zero page: $00/$01 position in the stream, $02 frames left to wait
+fn nes_program(data: &[u8], calls: bool) -> Asm {
+    // zero page: $00/$01 position in the stream, $02 frames left to wait; with calls, $03 entries left of the one
+    // under way (one more than that) and $04/$05 where to go back
     let mut a = Asm::new(0x8000);
     a.label("init");
     a.low(0xa9, "data"); // LDA #<data
     a.op(&[0x85, 0x00]); // STA $00
     a.high(0xa9, "data");
     a.op(&[0x85, 0x01]);
+    if calls {
+        a.op(&[0xa9, 0x00, 0x85, 0x03]); // LDA #0; STA $03
+    }
     a.op(&[0xa9, 0x00, 0x85, 0x02, 0x60]); // LDA #0; STA $02; RTS
     a.label("play");
     a.op(&[0xa5, 0x02]); // LDA $02
     a.rel(0xf0, "read"); // BEQ
     a.op(&[0xc6, 0x02, 0x60]); // DEC $02; RTS
     a.label("read");
+    if calls {
+        a.op(&[0xa5, 0x03]); // LDA $03
+        a.rel(0xf0, "entry"); // BEQ
+        a.op(&[0xc6, 0x03]); // DEC $03
+        a.rel(0xd0, "entry"); // BNE
+        a.op(&[0xa5, 0x04, 0x85, 0x00, 0xa5, 0x05, 0x85, 0x01]); // position = return
+        a.label("entry");
+    }
     a.abs(0x20, "fetch"); // JSR
     a.op(&[0xc9, WAIT]); // CMP #
     a.rel(0xf0, "wait");
     a.op(&[0xc9, AGAIN]);
     a.rel(0xf0, "again");
+    if calls {
+        a.op(&[0xc9, CALL]);
+        a.rel(0xf0, "call");
+    }
     a.op(&[0xaa]); // TAX
     a.abs(0x20, "fetch");
     a.op(&[0x9d, 0x00, 0x40]); // STA $4000,X
@@ -193,6 +254,18 @@ fn nes_program(data: &[u8]) -> Asm {
     a.op(&[0x38, 0xe9, 0x01, 0x85, 0x02, 0x60]); // SEC; SBC #1; STA $02; RTS
     a.label("again");
     a.abs(0x4c, "init");
+    if calls {
+        a.label("call");
+        a.abs(0x20, "fetch");
+        a.op(&[0x18, 0x69, 0x01, 0x85, 0x03]); // CLC; ADC #1; STA $03
+        a.abs(0x20, "fetch");
+        a.op(&[0x48]); // PHA
+        a.abs(0x20, "fetch");
+        a.op(&[0x48]);
+        a.op(&[0xa5, 0x00, 0x85, 0x04, 0xa5, 0x01, 0x85, 0x05]); // return = position
+        a.op(&[0x68, 0x85, 0x01, 0x68, 0x85, 0x00]); // PLA; STA $01; PLA; STA $00
+        a.abs(0x4c, "read");
+    }
     a.label("fetch");
     a.op(&[0xa0, 0x00, 0xb1, 0x00, 0xe6, 0x00]); // LDY #0; LDA ($00),Y; INC $00
     a.rel(0xd0, "same"); // BNE
@@ -229,8 +302,10 @@ fn nes_program(data: &[u8]) -> Asm {
 }
 
 fn nes_data(tune: &Tune, score: &Score) -> Result<Asm, String> {
-    for shaped in [true, false] {
-        let a = nes_program(&stream(&nes_frames(tune, score, shaped)));
+    // as written if it fits; else packed, and as a last resort without the fine shaping
+    for (shaped, calls) in [(true, false), (true, true), (false, true)] {
+        let data = stream(&nes_frames(tune, score, shaped));
+        let a = if calls { nes_program(&packed(&data, nes_program(&[], true).address("data")), true) } else { nes_program(&data, false) };
         if a.code.len() <= NES_ROOM {
             return Ok(a);
         }
@@ -345,8 +420,9 @@ pub fn gb_frames(tune: &Tune, score: &Score) -> Frames {
 }
 
 /// The SM83 player at [`GB_ORIGIN`] followed by the stream.
-fn gb_program(data: &[u8]) -> Asm {
-    // work RAM: $C000/$C001 position in the stream, $C002 frames left to wait
+fn gb_program(data: &[u8], calls: bool) -> Asm {
+    // work RAM: $C000/$C001 position in the stream, $C002 frames left to wait; with calls, $C003 entries left of the
+    // one under way (one more than that) and $C004/$C005 where to go back
     let mut a = Asm::new(GB_ORIGIN);
     a.label("init");
     a.low(0x3e, "data"); // LD A,<data
@@ -354,6 +430,9 @@ fn gb_program(data: &[u8]) -> Asm {
     a.high(0x3e, "data");
     a.op(&[0xea, 0x01, 0xc0]);
     a.op(&[0xaf, 0xea, 0x02, 0xc0]); // XOR A; LD ($C002),A
+    if calls {
+        a.op(&[0xea, 0x03, 0xc0]); // LD ($C003),A
+    }
     a.op(&[0x3e, 0x80, 0xe0, 0x26, 0xc9]); // sound on; RET
     a.label("play");
     a.op(&[0xfa, 0x02, 0xc0, 0xb7]); // LD A,($C002); OR A
@@ -362,10 +441,22 @@ fn gb_program(data: &[u8]) -> Asm {
     a.label("read");
     a.op(&[0xfa, 0x00, 0xc0, 0x6f, 0xfa, 0x01, 0xc0, 0x67]); // HL = position
     a.label("next");
+    if calls {
+        a.op(&[0xfa, 0x03, 0xc0, 0xb7]); // LD A,($C003); OR A
+        a.rel(0x28, "entry"); // JR Z
+        a.op(&[0x3d, 0xea, 0x03, 0xc0]); // DEC A; LD ($C003),A
+        a.rel(0x20, "entry"); // JR NZ
+        a.op(&[0xfa, 0x04, 0xc0, 0x6f, 0xfa, 0x05, 0xc0, 0x67]); // HL = return
+        a.label("entry");
+    }
     a.op(&[0x2a, 0xfe, WAIT]); // LD A,(HL+); CP
     a.rel(0x28, "wait");
     a.op(&[0xfe, AGAIN]);
     a.rel(0x28, "again");
+    if calls {
+        a.op(&[0xfe, CALL]);
+        a.rel(0x28, "call");
+    }
     a.op(&[0x4f, 0x2a, 0xe2]); // LD C,A; LD A,(HL+); LD ($FF00+C),A
     a.rel(0x18, "next"); // JR
     a.label("wait");
@@ -373,6 +464,14 @@ fn gb_program(data: &[u8]) -> Asm {
     a.op(&[0x7d, 0xea, 0x00, 0xc0, 0x7c, 0xea, 0x01, 0xc0, 0xc9]); // keep HL; RET
     a.label("again");
     a.abs(0xc3, "init"); // JP
+    if calls {
+        a.label("call");
+        a.op(&[0x2a, 0x3c, 0xea, 0x03, 0xc0]); // LD A,(HL+); INC A; LD ($C003),A
+        a.op(&[0x2a, 0x4f, 0x2a, 0x47]); // BC = where to
+        a.op(&[0x7d, 0xea, 0x04, 0xc0, 0x7c, 0xea, 0x05, 0xc0]); // return = HL
+        a.op(&[0x69, 0x60]); // HL = BC
+        a.rel(0x18, "next");
+    }
     // the cartridge only: one frame of music each time the screen reaches the vertical blank
     a.label("start");
     a.op(&[0xf3, 0x31, 0xfe, 0xff]); // DI; LD SP,$FFFE
@@ -394,11 +493,16 @@ fn gb_program(data: &[u8]) -> Asm {
 
 fn gb_data(tune: &Tune, score: &Score) -> Result<Asm, String> {
     let data = stream(&gb_frames(tune, score));
-    // checked first: the assembler works with 16-bit addresses
-    if data.len() > GB_ROOM - 128 {
+    // as written if it fits, else packed. Checked before assembling: the assembler works with 16-bit addresses.
+    let fits = |bytes: usize| bytes <= GB_ROOM - 128;
+    if fits(data.len()) {
+        return Ok(gb_program(&data, false));
+    }
+    let data = packed(&data, gb_program(&[], true).address("data"));
+    if !fits(data.len()) {
         return Err("piece too long for a 32 KB Game Boy ROM".into());
     }
-    Ok(gb_program(&data))
+    Ok(gb_program(&data, true))
 }
 
 /// The bitmap every Game Boy cartridge carries at $104: the console refuses to start without it.
@@ -460,11 +564,38 @@ mod tests {
     }
 
     #[test]
+    fn a_packed_stream_says_the_same_and_the_longest_pieces_are_shorter_for_it() {
+        let t = compose(&Settings { form: crate::music::Form::Epic, style: 8, ..Settings::default() }, 8);
+        let s = arrange(&t);
+        for frames in [nes_frames(&t, &s, true), gb_frames(&t, &s)] {
+            let data = stream(&frames);
+            let small = packed(&data, 0x8123);
+            assert!(small.len() * 3 < data.len() * 2, "{} of {}", small.len(), data.len());
+            // what a player reads, following the calls
+            let (mut unpacked, mut at) = (Vec::new(), 0);
+            while small[at] != AGAIN {
+                if small[at] == CALL {
+                    let from = usize::from(u16::from_le_bytes([small[at + 2], small[at + 3]]) - 0x8123);
+                    let run = &small[from..from + 2 * usize::from(small[at + 1])];
+                    assert!(run.chunks(2).all(|e| e[0] != CALL), "a call within a call");
+                    unpacked.extend_from_slice(run);
+                    at += 4;
+                } else {
+                    unpacked.extend_from_slice(&small[at..at + 2]);
+                    at += 2;
+                }
+            }
+            unpacked.push(AGAIN);
+            assert_eq!(unpacked, data);
+        }
+    }
+
+    #[test]
     fn the_stream_says_every_write_at_its_frame_and_no_register_looks_like_a_command() {
         let t = compose(&Settings { form: crate::music::Form::Long, ..Settings::default() }, 8);
         let s = arrange(&t);
         for frames in [nes_frames(&t, &s, true), gb_frames(&t, &s)] {
-            assert!(frames.values().flatten().all(|(r, _)| *r < WAIT));
+            assert!(frames.values().flatten().all(|(r, _)| *r < CALL));
             let last = *frames.keys().last().unwrap();
             let (back, end) = read(&stream(&frames));
             assert_eq!(back, frames);

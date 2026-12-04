@@ -28,6 +28,8 @@ only reads the old `.fmf`. 0.4.0 (2026-12-04) rewrote the inference, the setting
   of ROM exports after changing it. Consoles ignore `Score::pads` and `risers`.
 - `colour.rs`: echoes, arpeggio, second voice, pads and drums of each style. Consoles ignore `sparks` and `shine`.
 - `choose.rs`: `song::compose` keeps the best of several pieces; `--example ours -- DIR N T chosen` measures them.
+- `core/surf.rs`: the surf mode. The game and `ui/surf.rs` know only a `Track` (instants, lanes, intensity), made by
+  `Track::from_tune` (the worlds of `ui/scenery.rs` are picked by style, outside the track); keep it so: a player of sound files (MP3...) is meant to fill a `Track` from analysis later.
 - Resuming: read `REPRISE.md` first (French). Independent-player checks: `tools/verify/`.
 - The app (app.rs) starts no process; main.rs plays what `App::audio()` asks for.
 - The help tune (ui/src/tune.rs): lead written by the network with fixed seeds per section; its tests check bar lines

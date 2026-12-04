@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (2026-12-05)
+
+- Surf (`G` in the player): ride the melody on a 3D track of three lanes. Its strongest notes are there to pick up,
+  blocks to avoid; the track bends, banks, climbs in the calm parts and plunges in the loud ones. Up / Down set the
+  picture against the sound.
+- Jumps at the crests, a burst of speed when the multiplier goes up, shaking and light on the loud beats.
+- Four worlds by family of styles: night city, sunset canyon, ocean isles, space rings.
+- Three levels (easy, normal, expert) and the best score of each melody at each level.
+- The player no longer shows an empty roll before and during the introduction of a long piece: the theme to come is
+  there.
+- Two more lengths: longer (69 bars) and epic (101 bars), each new movement with themes of its own. When a piece does
+  not fit a NES or Game Boy cartridge as written, its repeated passages are stored once and called back.
+
 ## 0.6.1 (2026-12-04)
 
 - Exports now go to `~/Music/ZeroAIComposer`. Files exported before stay where they are.

@@ -9,8 +9,11 @@ pub mod canvas;
 pub mod demo;
 pub mod font;
 pub mod i18n;
+pub mod raster;
+pub mod scenery;
 pub mod screens;
 pub mod style;
+pub mod surf;
 pub mod tune;
 pub mod widgets;
 

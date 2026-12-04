@@ -17,7 +17,7 @@ fn main() -> std::io::Result<()> {
     for (style, name) in ALL_STYLE_NAMES.iter().enumerate().take(STYLE_COUNT) {
         for n in 1..=count {
             let seed = n * 7919 + style as u32;
-            let order = Order { style, blend: None, temperature, seed };
+            let order = Order { style, blend: None, temperature, seed, mode: None };
             let p = if chosen { choose::compose(&order) } else { compose(&order) };
             let notes: Vec<String> = p
                 .sections
