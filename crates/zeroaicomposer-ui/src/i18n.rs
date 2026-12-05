@@ -93,7 +93,7 @@ strings! {
     KeyReplay: "Rejouer", "Replay", "再生", "重播";
     KeySurf: "Surf", "Surf", "サーフ", "冲浪";
     SurfHow: "< > ou Z C : changer de couloir", "< > or Z C: change lane", "< > か Z C でレーン移動", "< > 或 Z C：换道";
-    SurfTune: "Haut / Bas : caler l'image sur le son", "Up / Down: shift picture to sound", "上下：映像と音のずれを調整", "上下：调整画面与声音的同步";
+    SurfTune: "En course, Haut / Bas : caler l'image", "Riding, Up / Down: sync picture", "走行中の上下：映像と音の調整", "行驶中上下：调整画面同步";
     SurfShift: "Image", "Picture", "映像", "画面";
     SurfEasy: "Facile", "Easy", "やさしい", "简单";
     SurfNormal: "Normal", "Normal", "ふつう", "普通";
@@ -105,7 +105,7 @@ strings! {
     SurfRecord: "Record :", "Best:", "ベスト:", "纪录:";
     SurfNoRecord: "Pas encore de record", "No score yet", "記録はまだありません", "还没有纪录";
     SurfNewRecord: "Nouveau record !", "New best!", "新記録！", "新纪录！";
-    SurfPick: "< > : choisir le niveau", "< > : pick the level", "< >：難易度を選ぶ", "< >：选择难度";
+    SurfPick: "< > : niveau     Haut / Bas : monde", "< > : level     Up / Down: world", "< >：難易度    上下：ワールド", "< >：难度    上下：场景";
     SurfGo: "Entrée : partir    Esc : retour", "Enter: go    Esc: back", "Enter：スタート    Esc：戻る", "Enter：出发    Esc：返回";
     SurfAgain: "Ent rejouer   < > niveau   Esc retour", "Ent again   < > level   Esc back", "Ent もう一度  < > 難易度  Esc 戻る", "Ent 再来  < > 难度  Esc 返回";
     SurfReady: "Prêt ?", "Ready?", "準備！", "准备！";
@@ -113,6 +113,12 @@ strings! {
     SurfNotes: "Notes ramassées :", "Notes picked up:", "集めた音符:", "拾到音符:";
     SurfBest: "Meilleur enchaînement :", "Best chain:", "最大コンボ:", "最长连击:";
     SurfBlocks: "Obstacles touchés :", "Blocks hit:", "ぶつかった数:", "撞到障碍:";
+    SurfAuto: "selon le style", "by style", "スタイル順", "按风格";
+    SurfTunnel: "Tunnel", "Tunnel", "トンネル", "隧道";
+    SurfClimb: "La montée", "The climb", "上り坂", "爬升";
+    SurfFinal: "Final !", "Finale!", "フィナーレ！", "终章！";
+    SurfRibbons: "Rubans tenus :", "Ribbons held:", "保ったリボン:", "保持光带:";
+    SurfRibbonHow: "Rubans : restez dans leur couloir", "Ribbons: stay in their lane", "リボンはそのレーンを保つ", "光带：保持在该车道";
     SurfChain: "Enchaînement", "Chain", "コンボ", "连击";
     KeyBack: "Retour", "Back", "戻る", "返回";
     KeyPlay: "Écouter", "Play", "再生", "播放";

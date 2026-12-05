@@ -4,14 +4,16 @@
 use std::path::Path;
 
 use crate::music::Tune;
-use crate::surf::Level;
+use crate::surf::{Level, Theme};
 
 /// Rides remembered; the oldest go first.
 const MOST: usize = 500;
+/// Raised when the roads or the scoring change: older scores are no longer to be compared.
+const RULES: u64 = 2;
 
-/// What names a ride: the notes and how they are timed, and the level. The sound and the band change nothing.
-pub fn ride(tune: &Tune, level: Level) -> u64 {
-    let head = [u64::from(tune.style), u64::from(tune.bpm), u64::from(tune.swing), level as u64];
+/// What names a ride: the notes and how they are timed, the level and the world. The sound and the band change nothing.
+pub fn ride(tune: &Tune, level: Level, world: Theme) -> u64 {
+    let head = [RULES, u64::from(tune.style), u64::from(tune.bpm), u64::from(tune.swing), level as u64, world as u64];
     let notes = tune.notes.iter().flat_map(|n| [n.midi.map_or(255, u64::from), (n.start * 100.0).round() as u64, (n.len * 100.0).round() as u64]);
     head.into_iter().chain(notes).fold(0xcbf2_9ce4_8422_2325, |h, v| (h ^ v).wrapping_mul(0x0100_0000_01b3))
 }
@@ -57,7 +59,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("scores");
         let tune = compose(&Settings::default(), 3);
-        let a = ride(&tune, Level::Normal);
+        let a = ride(&tune, Level::Normal, Theme::City);
         assert_eq!(best(&path, a), None);
         assert!(!keep(&path, a, 0).unwrap());
         assert!(keep(&path, a, 120).unwrap());
@@ -74,17 +76,18 @@ mod tests {
     #[test]
     fn a_ride_is_the_melody_and_the_level_whatever_it_sounds_like() {
         let tune = compose(&Settings::default(), 3);
-        let a = ride(&tune, Level::Normal);
+        let a = ride(&tune, Level::Normal, Theme::City);
         let mut dressed = tune.clone();
         (dressed.timbre, dressed.band, dressed.title) = (Timbre::Nes, false, "other".into());
-        assert_eq!(ride(&dressed, Level::Normal), a);
-        assert_ne!(ride(&tune, Level::Expert), a);
-        assert_ne!(ride(&compose(&Settings::default(), 4), Level::Normal), a);
+        assert_eq!(ride(&dressed, Level::Normal, Theme::City), a);
+        assert_ne!(ride(&tune, Level::Expert, Theme::City), a);
+        assert_ne!(ride(&tune, Level::Normal, Theme::Ocean), a);
+        assert_ne!(ride(&compose(&Settings::default(), 4), Level::Normal, Theme::City), a);
         // kept in the library and read back, it is still the same ride
         let dir = std::env::temp_dir().join(format!("zeroaicomposer-test-{}-ride", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         crate::library::save(&dir, &tune, 1).unwrap();
-        assert_eq!(ride(&crate::library::list(&dir)[0].tune, Level::Normal), a);
+        assert_eq!(ride(&crate::library::list(&dir)[0].tune, Level::Normal, Theme::City), a);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

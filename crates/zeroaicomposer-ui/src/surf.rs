@@ -5,12 +5,12 @@
 
 use crate::i18n::{tr, Lang, Str};
 use crate::raster::{blend, p3, Camera, Painter3d, P3};
-use crate::scenery::{self, Theme};
+use crate::scenery::{self, Looks};
 use crate::screens::Phase;
 use crate::style::*;
 use crate::widgets::Painter;
 use crate::{Canvas, Rgb, SCREEN_H, SCREEN_W};
-use zeroaicomposer_core::surf::{Beat, Level, Run, Thing, Track, LANES, LEVELS};
+use zeroaicomposer_core::surf::{Beat, Level, Run, Stage, Theme, Thing, Track, LANES, LEVELS, LONGEST};
 
 /// Half the width of the track, and of a lane.
 const HALF: f32 = 1.75;
@@ -19,14 +19,12 @@ const LANE: f32 = 2.0 * HALF / LANES as f32;
 const SIGHT: f32 = 58.0;
 /// The camera follows this far behind the ship.
 const BACK: f32 = 3.0;
-/// Seconds a lane change takes on screen.
-const SLIDE: f32 = 0.12;
 /// The road is laid out from a little before the start, one cross-section a unit.
 const BEFORE: i32 = 12;
-/// Units of track flown over after a crest, how high, and the least from one jump to the next.
-const LEAP: f32 = 10.0;
-const HIGH: f32 = 1.7;
-const APART: usize = 45;
+/// The jump that opens the last theme: units of track flown over, and how high.
+const GREAT: (f32, f32) = (18.0, 3.2);
+/// The least from one jump to the next, in any world.
+const APART: usize = 36;
 const NIGHT: Rgb = 0x080714;
 pub(crate) const CYAN: Rgb = 0x44ffe5;
 pub(crate) const MAGENTA: Rgb = 0xfa66ff;
@@ -75,18 +73,61 @@ pub(crate) fn chance(i: i32, salt: u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
+/// How a world lays out its road.
+struct Shape {
+    /// Strength of the turns, units each is held for (at least, and up to that much more), share of straights, and how
+    /// fast a turn takes.
+    turn: f32,
+    held: (i32, f32),
+    straight: f32,
+    ease: f32,
+    /// How much it leans into them.
+    bank: f32,
+    /// How much the music raises and drops it, and its own swell: height and pace.
+    relief: f32,
+    swell: (f32, f32),
+    /// Crests: the least between two jumps, the climb that makes one, units flown over and how high.
+    apart: usize,
+    climb: f32,
+    leap: f32,
+    high: f32,
+}
+
+fn shape(theme: Theme) -> Shape {
+    match theme {
+        // sharp corners between straights, flat streets
+        Theme::City => Shape { turn: 1.35, held: (10, 12.0), straight: 0.3, ease: 0.28, bank: 9.0, relief: 0.7, swell: (0.14, 0.12), apart: 60, climb: 0.08, leap: 8.0, high: 1.2 },
+        // great climbs and drops, and many jumps
+        Theme::Canyon => Shape { turn: 1.0, held: (16, 20.0), straight: 0.12, ease: 0.16, bank: 11.0, relief: 1.35, swell: (0.3, 0.12), apart: APART, climb: 0.08, leap: 12.0, high: 2.3 },
+        // long curves and a regular swell
+        Theme::Ocean => Shape { turn: 0.75, held: (26, 20.0), straight: 0.05, ease: 0.09, bank: 13.0, relief: 0.7, swell: (0.27, 0.21), apart: 55, climb: 0.09, leap: 10.0, high: 1.5 },
+        // wide sweeps, leaning far over
+        Theme::Space => Shape { turn: 1.15, held: (22, 22.0), straight: 0.08, ease: 0.12, bank: 17.0, relief: 1.1, swell: (0.22, 0.07), apart: 45, climb: 0.09, leap: 14.0, high: 2.0 },
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Jump {
+    /// Where the ship leaves the deck, in units of track.
+    at: f32,
+    leap: f32,
+    high: f32,
+}
+
 /// The shape of a ride, drawn from its track.
 #[derive(Debug, Clone)]
 pub struct Road {
     sections: Vec<Section>,
     seed: u32,
     pub theme: Theme,
-    /// Where the ship leaves the deck, in units of track.
-    jumps: Vec<f32>,
+    /// In order.
+    jumps: Vec<Jump>,
 }
 
 impl Road {
-    pub fn new(track: &Track, theme: Theme) -> Road {
+    pub fn new(track: &Track) -> Road {
+        let theme = track.theme;
+        let form = shape(theme);
         let seed = track.items.iter().fold(2166136261u32, |h, i| (h ^ (i.at * 1000.0) as u32 ^ u32::from(i.lane)).wrapping_mul(16777619));
         let finish = track.distance(track.length);
         let end = (finish + SIGHT) as i32 + 8;
@@ -98,26 +139,35 @@ impl Road {
             let t = track.time_at(s as f32);
             let energy = track.energy(t);
             let rise = track.energy(t + 0.7) - track.energy(t - 0.7);
+            let stage = track.stage(t).0;
+            // the last line runs straight and level to the finish
+            let home = stage == Stage::Finish;
             left -= 1;
             if left <= 0 {
                 turns += 1;
-                left = 16 + (chance(turns, seed) * 20.0) as i32;
+                left = form.held.0 + (chance(turns, seed) * form.held.1) as i32;
                 // one way then the other, unless the track has strayed too far to one side
                 let side = if yaw > 0.45 || (yaw >= -0.45 && turns % 2 != 0) { -1.0 } else { 1.0 };
                 // now and then a straight
-                turn = if chance(turns, seed ^ 7) < 0.12 { 0.0 } else { side * (0.024 + 0.036 * energy) * (0.7 + 0.3 * chance(turns, seed ^ 9)) };
+                turn = if chance(turns, seed ^ 7) < form.straight { 0.0 } else { side * form.turn * (0.024 + 0.036 * energy) * (0.7 + 0.3 * chance(turns, seed ^ 9)) };
             }
-            curve += (turn - curve) * 0.16;
+            curve += (if home { 0.0 } else { turn } - curve) * form.ease;
             if (yaw > 0.8 && curve > 0.0) || (yaw < -0.8 && curve < 0.0) {
                 curve *= 0.7;
             }
             yaw += curve;
             // up while it holds back, down when it plays, a plunge when it breaks out, and never quite flat
-            let wanted = (0.5 - energy) * 0.34 - rise * 1.1 + 0.24 * (s as f32 * 0.12 + chance(0, seed) * 6.0).sin() * (0.5 + energy);
+            let swell = form.swell.0 * (s as f32 * form.swell.1 + chance(0, seed) * 6.0).sin() * (0.5 + energy);
+            let wanted = match stage {
+                Stage::Finish => 0.0,
+                // the long way up to the great jump
+                Stage::Climb => 0.26 + 0.4 * swell,
+                _ => ((0.5 - energy) * 0.34 - rise * 1.1) * form.relief + swell,
+            };
             slope += (wanted.clamp(-0.6, 0.42) - slope) * 0.13;
             let flat = 1.0 / (1.0 + slope * slope).sqrt();
             at = at.plus(p3(yaw.sin() * flat, slope * flat, yaw.cos() * flat), 1.0);
-            sections.push(Section { at, yaw, slope, bank: (curve * 11.0).clamp(-0.55, 0.55), floor: 0.0 });
+            sections.push(Section { at, yaw, slope, bank: (curve * form.bank).clamp(-0.72, 0.72), floor: 0.0 });
         }
         let floors: Vec<f32> = (0..sections.len())
             .map(|i| sections[i.saturating_sub(24)..(i + 48).min(sections.len())].iter().map(|s| s.at.y).fold(f32::MAX, f32::min) - 9.0)
@@ -126,17 +176,27 @@ impl Road {
             let near = &floors[i.saturating_sub(10)..(i + 10).min(floors.len())];
             s.floor = near.iter().sum::<f32>() / near.len() as f32;
         }
-        // a jump wherever a real climb tips over
-        let mut jumps: Vec<f32> = Vec::new();
+        // the great jump, where the climb gives way to the last theme
+        let great: Vec<Jump> = track
+            .stages
+            .windows(2)
+            .filter(|w| w[0].1 == Stage::Climb && w[1].1 == Stage::Final)
+            .map(|w| Jump { at: track.distance(w[1].0), leap: GREAT.0, high: GREAT.1 })
+            .filter(|j| j.at + j.leap < finish)
+            .collect();
+        // and a jump wherever a real climb tips over, away from it
+        let mut jumps = great.clone();
         let mut last = 0;
         for i in 28..sections.len() {
             let crest = sections[i - 1].slope > 0.0 && sections[i].slope <= 0.0;
             let distance = (i as i32 - BEFORE) as f32;
-            if crest && i - last >= APART && distance + LEAP < finish && sections[i - 14..i].iter().any(|s| s.slope > 0.09) {
-                jumps.push(distance);
+            let clear = great.iter().all(|j| (j.at - distance).abs() >= form.apart as f32);
+            if crest && clear && i - last >= form.apart && distance + form.leap < finish && sections[i - 14..i].iter().any(|s| s.slope > form.climb) {
+                jumps.push(Jump { at: distance, leap: form.leap, high: form.high });
                 last = i;
             }
         }
+        jumps.sort_by(|a, b| a.at.total_cmp(&b.at));
         Road { sections, seed, theme, jumps }
     }
 
@@ -159,12 +219,12 @@ impl Road {
 
     /// How high above the deck the ship flies at `distance`; what is there to pick up flies with it.
     fn lift(&self, distance: f32) -> f32 {
-        self.jumps.iter().find(|&&j| distance >= j && distance < j + LEAP).map_or(0.0, |&j| HIGH * ((distance - j) / LEAP * std::f32::consts::PI).sin())
+        self.jumps.iter().find(|j| distance >= j.at && distance < j.at + j.leap).map_or(0.0, |j| j.high * ((distance - j.at) / j.leap * std::f32::consts::PI).sin())
     }
 
     /// Units of track since the last landing.
     fn landed(&self, distance: f32) -> Option<f32> {
-        self.jumps.iter().rev().find(|&&j| distance >= j + LEAP).map(|&j| distance - j - LEAP)
+        self.jumps.iter().rev().find(|j| distance >= j.at + j.leap).map(|j| distance - j.at - j.leap)
     }
 }
 
@@ -230,13 +290,92 @@ fn gate(s: &mut Painter3d, p: &Pose, lamp: Rgb) {
     }
 }
 
+/// Walls and a roof from `a` to `b`: the passage where the music empties out.
+fn tunnel(s: &mut Painter3d, a: &Pose, b: &Pose, i: i32, tint: Rgb, pulse: f32) {
+    let dark = if (i >> 1) & 1 == 0 { 0x17122c } else { 0x221a3e };
+    let lamp = blend(tint, TEXT, pulse * 0.6);
+    let outline = [(2.5, -0.1), (3.1, 1.9), (2.2, 3.4), (0.0, 3.9)];
+    for side in [-1.0f32, 1.0] {
+        for (k, pair) in outline.windows(2).enumerate() {
+            let ((x, h), (xx, hh)) = (pair[0], pair[1]);
+            s.quad(a.placed(side * x, h, 0.0), b.placed(side * x, h, 0.0), b.placed(side * xx, hh, 0.0), a.placed(side * xx, hh, 0.0), blend(dark, 0x000000, k as f32 * 0.18));
+        }
+        // a line of light along each wall, and a rib every few units
+        s.quad(a.placed(side * 3.04, 1.75, 0.0), b.placed(side * 3.04, 1.75, 0.0), b.placed(side * 3.0, 1.95, 0.0), a.placed(side * 3.0, 1.95, 0.0), blend(tint, NIGHT, 0.2));
+        if i.rem_euclid(4) == 0 {
+            for pair in outline.windows(2) {
+                let ((x, h), (xx, hh)) = (pair[0], pair[1]);
+                s.quad(a.placed(side * x * 0.985, h * 0.985, 0.0), a.placed(side * xx * 0.985, hh * 0.985, 0.0), a.placed(side * xx * 0.985, hh * 0.985, 0.22), a.placed(side * x * 0.985, h * 0.985, 0.22), lamp);
+            }
+        }
+    }
+}
+
+/// A chequered banner across the end of the road.
+fn finish(s: &mut Painter3d, p: &Pose) {
+    gate(s, p, TEXT);
+    for row in 0..2 {
+        for k in 0..10 {
+            let (x, h) = (-2.0 + k as f32 * 0.4, 2.35 + row as f32 * 0.32);
+            let color = if (k + row) % 2 == 0 { TEXT } else { 0x0c0a14 };
+            s.quad(p.placed(x, h, 0.0), p.placed(x + 0.4, h, 0.0), p.placed(x + 0.4, h + 0.32, 0.0), p.placed(x, h + 0.32, 0.0), color);
+        }
+    }
+}
+
+/// How a ribbon stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Ribbon {
+    Ahead,
+    Held,
+    Lost,
+}
+
+/// A ribbon of water light lying on its lane from `from` to `to`, in units of track.
+fn ribbon(s: &mut Painter3d, road: &Road, x: f32, (from, to): (f32, f32), state: Ribbon, secs: f32) {
+    let mut d = from;
+    while d < to {
+        let next = ((d * 2.0).floor() / 2.0 + 0.5).min(to);
+        let (a, b) = (road.pose(d), road.pose(next));
+        let (wide, base, foam) = match state {
+            Ribbon::Ahead => (0.46, 0x1fb4e8, TEXT),
+            Ribbon::Held => (0.52, 0x8ee83c, TEXT),
+            Ribbon::Lost => (0.3, 0x35335a, 0x55527e),
+        };
+        // bars of foam run along it
+        let wave = (d * 2.2 - secs * 10.0).sin();
+        let color = if state != Ribbon::Lost && wave > 0.45 { blend(base, foam, 0.75) } else { base };
+        let strip = |s: &mut Painter3d, from: f32, to: f32, h: f32, color: Rgb| {
+            let (ha, hb) = (h + road.lift(d), h + road.lift(next));
+            s.quad(a.placed(x + from, ha, 0.0), a.placed(x + to, ha, 0.0), b.placed(x + to, hb, 0.0), b.placed(x + from, hb, 0.0), color);
+        };
+        strip(s, -wide, wide, 0.06, color);
+        for side in [-1.0f32, 1.0] {
+            strip(s, side * wide, side * (wide - 0.1), 0.09, foam);
+        }
+        d = next;
+    }
+    // where it ends
+    let end = road.pose(to).raised(road.lift(to));
+    s.quad(end.placed(x - 0.45, 0.08, -0.07), end.placed(x + 0.45, 0.08, -0.07), end.placed(x + 0.45, 0.08, 0.07), end.placed(x - 0.45, 0.08, 0.07), if state == Ribbon::Lost { 0x4a4670 } else { TEXT });
+}
+
 fn scenery_and_beats(s: &mut Painter3d, road: &Road, track: &Track, here: f32, secs: f32, tint: Rgb, pulse: f32) {
     let first = (here - BACK) as i32 - 1;
     for i in first..(here + SIGHT) as i32 {
-        scenery::around(s, road.theme, &road.pose(i as f32), i, road.seed, tint, pulse, secs);
+        let pose = road.pose(i as f32);
+        if track.stage(track.time_at(i as f32)).0 == Stage::Tunnel {
+            tunnel(s, &pose, &road.pose(i as f32 + 1.0), i, tint, pulse);
+        } else {
+            scenery::around(s, road.theme, &pose, i, road.seed, tint, pulse, secs);
+        }
     }
-    for &jump in road.jumps.iter().filter(|&&j| j > here - BACK && j < here + SIGHT) {
-        ramp(s, road, jump, secs);
+    for jump in road.jumps.iter().filter(|j| j.at > here - BACK && j.at < here + SIGHT) {
+        ramp(s, road, jump.at, secs);
+    }
+    let end = track.distance(track.length);
+    if end < here + SIGHT {
+        finish(s, &road.pose(end));
     }
     let from = track.beats.partition_point(|b| b.0 < secs - 0.5);
     for (k, &(at, beat)) in track.beats.iter().enumerate().skip(from) {
@@ -258,6 +397,11 @@ fn scenery_and_beats(s: &mut Painter3d, road: &Road, track: &Track, here: f32, s
                 s.quad(p.placed(-HALF, 0.025, -0.07), p.placed(HALF, 0.025, -0.07), p.placed(HALF, 0.025, 0.07), p.placed(-HALF, 0.025, 0.07), blend(tint, TEXT, 0.45));
                 if beat == Beat::Door {
                     gate(s, &p, TEXT);
+                } else if track.stage(at).0 == Stage::Final {
+                    // the last theme runs under golden arches
+                    if k % 3 == 0 {
+                        gate(s, &p, 0xffd25a);
+                    }
                 } else if k % 11 == 0 {
                     gate(s, &p, tint);
                 }
@@ -295,12 +439,8 @@ fn block(s: &mut Painter3d, p: &Pose, x: f32, hit: bool) {
 
 /// Where the ship is across the track, and how much it leans into its move.
 fn aside(run: &Run, secs: f32) -> (f32, f32) {
-    let slide = ((secs - run.moved) / SLIDE).clamp(0.0, 1.0);
-    let eased = slide * slide * (3.0 - 2.0 * slide);
-    let from = f32::from(run.from);
-    let lane = from + (f32::from(run.lane) - from) * eased;
-    let lean = (f32::from(run.lane) - from) * (slide * std::f32::consts::PI).sin();
-    ((lane - f32::from(LANES - 1) / 2.0) * LANE, lean)
+    let (lane, speed) = run.across(secs);
+    ((lane - f32::from(LANES - 1) / 2.0) * LANE, (speed / 8.0).clamp(-1.2, 1.2))
 }
 
 /// How the ship flies at one instant.
@@ -341,7 +481,7 @@ fn ship(s: &mut Painter3d, p: &Pose, f: &Flight, secs: f32, tint: Rgb) {
     s.tri(at(0.0, 0.2, -0.22), at(-0.23, 0.04, -0.46), at(0.23, 0.04, -0.46), 0x2a2442);
     s.tri(at(0.0, 0.1, 0.48), at(-0.1, 0.17, 0.0), at(0.1, 0.17, 0.0), 0x45c8e0);
     // its shadow stays on the deck, smaller the higher it flies
-    let k = 1.0 - f.lift / (HIGH * 2.2);
+    let k = 1.0 - f.lift / (GREAT.1 * 1.6);
     s.quad(p.placed(f.x, 0.018, 0.75 * k), p.placed(f.x + 0.5 * k, 0.018, -0.35 * k), p.placed(f.x, 0.018, -0.5 * k), p.placed(f.x - 0.5 * k, 0.018, -0.35 * k), 0x0e0c1c);
 }
 
@@ -410,11 +550,11 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
     let target = road.pose(here + 6.0);
     let shake = (secs * 90.0).sin() * (0.13 * hurt + 0.07 * thump + 0.09 * landing);
     let bump = (secs * 71.0).sin() * (0.05 * thump + 0.11 * landing);
-    let eye = behind.placed(x * 0.55 + shake, 1.6 + 0.5 * lift + bump, 0.0);
+    let eye = behind.placed(x * 0.55 + shake, 1.6 + 0.8 * lift + bump, 0.0);
     let up = p3(car.up.x, car.up.y + 0.7, car.up.z).unit();
     // the faster, the wider the eye; and wider still in a burst
     let focal = 158.0 - 34.0 * energy - 12.0 * drive - 30.0 * boost - 5.0 * picked - 16.0 * door;
-    let camera = Camera::looking(eye, target.placed(x * 0.4, 0.55 + 0.35 * lift, 0.0), up, focal.max(86.0), 160.0, 80.0);
+    let camera = Camera::looking(eye, target.placed(x * 0.4, 0.55 + 0.7 * lift, 0.0), up, focal.max(86.0), 160.0, 80.0);
     scenery::sky(c, &camera, road.theme, tint, pulse, road.seed, secs);
 
     let mut s = Painter3d::new(c, camera, blend(NIGHT, road.theme.glow(tint), 0.75), 20.0, SIGHT + 14.0);
@@ -426,14 +566,37 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
         d += step;
     }
     scenery_and_beats(&mut s, road, track, here, secs, tint, pulse);
-    let first = track.items.partition_point(|i| i.at < secs - 0.3);
+    let first = track.items.partition_point(|i| i.at < secs - LONGEST - 0.3);
     for (i, item) in track.items.iter().enumerate().skip(first) {
+        if item.at + item.hold < secs - 0.3 {
+            continue;
+        }
         let d = track.distance(item.at);
         if d > here + SIGHT {
             break;
         }
         let across = (f32::from(item.lane) - f32::from(LANES - 1) / 2.0) * LANE;
         let (ground, flown) = (road.pose(d), road.lift(d));
+        if item.hold > 0.0 {
+            let end = track.distance(item.at + item.hold).min(here + SIGHT);
+            let held = run.holding.is_some_and(|h| h.0 == i);
+            let state = if held {
+                Ribbon::Held
+            } else if secs > item.at + 0.15 {
+                Ribbon::Lost
+            } else {
+                Ribbon::Ahead
+            };
+            // what has been ridden is gone; a finished ribbon leaves nothing
+            let from = if held { here } else { d.max(here - BACK) };
+            let finished = run.touched[i] && !held && run.ribbon_at.is_some_and(|at| at >= item.at + item.hold - 0.15);
+            if end > from && !finished {
+                ribbon(&mut s, road, across, (from, end), state, secs);
+            }
+        }
+        if item.at < secs - 0.3 {
+            continue;
+        }
         match item.thing {
             Thing::Note if !run.touched[i] => {
                 let color = blend(heat(track.energy(item.at) + 0.25), 0xc8ff5a, 0.55);
@@ -456,6 +619,16 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
             let size = 0.13 * picked;
             let centre = car.placed(x + a.cos() * out, lift + 0.4 + a.sin() * out * 0.6, 0.2);
             s.tri(centre.plus(car.up, size), centre.plus(car.right, -size), centre.plus(car.right, size), LIME);
+        }
+    }
+    if run.holding.is_some() {
+        // spray on both sides while the ribbon is ridden
+        for k in 0..10 {
+            let along = (secs * 3.1 + k as f32 * 0.1).fract();
+            let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+            let centre = car.placed(x + side * (0.35 + 0.8 * along), lift + 0.1 + (along * std::f32::consts::PI).sin() * 0.6, 0.3 - 1.4 * along);
+            let size = 0.1 * (1.0 - along);
+            s.tri(centre.plus(car.up, size), centre.plus(car.right, -size), centre.plus(car.right, size), if k % 3 == 0 { LIME } else { TEXT });
         }
     }
     if boost > 0.0 {
@@ -510,6 +683,17 @@ fn hud(p: &mut Painter, l: Lang, scene: &Scene, secs: f32) {
     if boost > 0.0 {
         centred(p, &format!("x{}", run.multiplier()), 22 + (boost * 8.0) as u32, LIME, 20);
     }
+    // the passage being entered is announced
+    let (stage, since) = track.stage(secs);
+    let word = match stage {
+        Stage::Tunnel => Some(Str::SurfTunnel),
+        Stage::Climb => Some(Str::SurfClimb),
+        Stage::Final => Some(Str::SurfFinal),
+        _ => None,
+    };
+    if let Some(word) = word.filter(|_| secs > since && secs - since < 1.6 && boost <= 0.0) {
+        centred(p, tr(l, word), 15, if stage == Stage::Final { 0xffd25a } else { TEXT }, 22);
+    }
     if let Some(ms) = scene.shift {
         centred(p, &format!("{} {ms:+} ms", tr(l, Str::SurfShift)), 11, TEXT, 6);
     }
@@ -532,7 +716,16 @@ fn line(p: &mut Painter, s: &str, px: u32, bold: bool, color: Rgb, y: i32) {
 fn menu(p: &mut Painter, l: Lang, scene: &Scene) {
     p.canvas.bordered(PANEL, 10, SCREEN_W - 2 * PANEL, 150, SURFACE, 2, PRIMARY);
     line(p, scene.title, 12, true, PRIMARY, 13);
-    line(p, tr(l, scene.road.theme.name()), 9, false, DIM, 31);
+    // the world, with the arrows that change it
+    let (left, width) = (PANEL + 12, SCREEN_W - 2 * PANEL - 24);
+    p.canvas.bordered(left, 30, width, 16, SURFACE, 1, BORDER);
+    let name = tr(l, scene.road.theme.name());
+    let world = if scene.auto { format!("{name}  ({})", tr(l, Str::SurfAuto)) } else { name.to_owned() };
+    p.text_centered(&world, 9, false, TEXT, left, 30, width, 16);
+    for row in 0..4 {
+        p.rect(left + 8 - row, 33 + row, 2 * row + 1, 1, PRIMARY);
+        p.rect(left + 8 - row, 42 - row, 2 * row + 1, 1, PRIMARY);
+    }
     let wide = (SCREEN_W - 2 * PANEL - 20) / LEVELS.len() as i32;
     for (i, &level) in LEVELS.iter().enumerate() {
         let x = PANEL + 10 + i as i32 * wide;
@@ -541,10 +734,13 @@ fn menu(p: &mut Painter, l: Lang, scene: &Scene) {
         p.text_centered(tr(l, level_name(level)), 10, on, if on { TEXT } else { DIM }, x + 2, 49, wide - 4, 20);
     }
     let best = scene.best.map_or(tr(l, Str::SurfNoRecord).to_owned(), |best| format!("{} {best}", tr(l, Str::SurfRecord)));
-    line(p, &best, 11, true, if scene.best.is_some() { TEXT } else { DIM }, 74);
-    line(p, tr(l, Str::SurfPick), 9, false, TEXT, 96);
-    line(p, tr(l, Str::SurfHow), 9, false, DIM, 110);
-    line(p, tr(l, Str::SurfTune), 9, false, DIM, 124);
+    line(p, &best, 11, true, if scene.best.is_some() { TEXT } else { DIM }, 71);
+    if scene.road.theme.ribbons() {
+        line(p, tr(l, Str::SurfRibbonHow), 9, false, LIME, 85);
+    }
+    line(p, tr(l, Str::SurfPick), 9, false, TEXT, 98);
+    line(p, tr(l, Str::SurfHow), 9, false, DIM, 112);
+    line(p, tr(l, Str::SurfTune), 9, false, DIM, 126);
     line(p, tr(l, Str::SurfGo), 10, true, LIME, 140);
 }
 
@@ -558,13 +754,16 @@ fn results(p: &mut Painter, l: Lang, scene: &Scene) {
     } else if let Some(best) = scene.best {
         line(p, &format!("{} {best}", tr(l, Str::SurfRecord)), 10, false, DIM, 61);
     }
-    let lines = [
+    let mut lines = vec![
         format!("{} {}%", tr(l, Str::SurfNotes), run.share(track)),
         format!("{} {}", tr(l, Str::SurfBest), run.best_chain),
         format!("{} {}", tr(l, Str::SurfBlocks), run.crashes),
     ];
+    if track.ribbons() > 0 {
+        lines.insert(1, format!("{} {}/{}", tr(l, Str::SurfRibbons), run.ribbons, track.ribbons()));
+    }
     for (i, text) in lines.iter().enumerate() {
-        line(p, text, 10, false, DIM, 82 + i as i32 * 15);
+        line(p, text, 10, false, DIM, 78 + i as i32 * 15);
     }
     line(p, tr(l, Str::SurfAgain), 9, false, TEXT, 141);
 }
@@ -580,6 +779,8 @@ pub struct Scene<'a> {
     pub phase: Phase,
     pub menu: bool,
     pub level: Level,
+    /// The world is the one of the style, not one picked by hand.
+    pub auto: bool,
     /// The best score of this melody at this level, and whether the ride that ended made it.
     pub best: Option<u32>,
     pub record: bool,
@@ -617,7 +818,7 @@ mod tests {
         for style in 0..16 {
             for form in [Form::Short, Form::Long] {
                 let track = Track::from_tune(&compose(&Settings { style, form, ..Settings::default() }, 6), Level::Normal);
-                let road = Road::new(&track, Theme::of_style(style));
+                let road = Road::new(&track);
                 let all = &road.sections[BEFORE as usize..];
                 let span = |v: fn(&Section) -> f32| (all.iter().map(v).fold(f32::MAX, f32::min), all.iter().map(v).fold(f32::MIN, f32::max));
                 let ((left, right), (down, up)) = (span(|s| s.bank), span(|s| s.slope));
@@ -629,11 +830,14 @@ mod tests {
                 if form == Form::Long {
                     assert!(!road.jumps.is_empty(), "style {style}: no jump");
                 }
-                for &j in &road.jumps {
-                    assert!(road.lift(j + LEAP / 2.0) > HIGH * 0.9 && road.lift(j - 0.1) == 0.0 && road.lift(j + LEAP + 0.1) == 0.0);
-                    assert!(j + LEAP < track.distance(track.length));
+                for j in &road.jumps {
+                    assert!(road.lift(j.at + j.leap / 2.0) > j.high * 0.9 && road.lift(j.at - 0.1) == 0.0 && road.lift(j.at + j.leap + 0.1) == 0.0);
+                    assert!(j.at + j.leap < track.distance(track.length));
                 }
-                assert!(road.jumps.windows(2).all(|w| w[1] - w[0] >= APART as f32));
+                assert!(road.jumps.windows(2).all(|w| w[1].at - w[0].at >= APART as f32), "style {style} {form:?}");
+                if form == Form::Long {
+                    assert_eq!(road.jumps.iter().filter(|j| j.leap == GREAT.0).count(), 1, "style {style}");
+                }
             }
         }
     }

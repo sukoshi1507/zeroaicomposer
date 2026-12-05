@@ -9,30 +9,19 @@ use crate::style::CREAM;
 use crate::surf::{chance, Pose, CYAN, MAGENTA};
 use crate::{Canvas, Rgb, SCREEN_H, SCREEN_W};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Theme {
-    City,
-    Canyon,
-    Ocean,
-    Space,
+pub use zeroaicomposer_core::surf::Theme;
+
+/// How a world looks.
+pub(crate) trait Looks: Copy {
+    fn name(self) -> Str;
+    fn zenith(self) -> Rgb;
+    /// The colour along the horizon, warmed by what the music is doing.
+    fn glow(self, tint: Rgb) -> Rgb;
+    fn ground(self) -> Rgb;
 }
 
-impl Theme {
-    /// Which world suits a style.
-    pub fn of_style(style: u8) -> Theme {
-        match style % 16 {
-            // chiptune, phonk, hip-hop, techno
-            0 | 5 | 6 | 9 => Theme::City,
-            // blues, folk, rock, celtic
-            1 | 3 | 14 | 15 => Theme::Canyon,
-            // jazz, reggae, bossa, lo-fi
-            7 | 10 | 11 | 13 => Theme::Ocean,
-            // classical, game, synthwave, funk
-            _ => Theme::Space,
-        }
-    }
-
-    pub fn name(self) -> Str {
+impl Looks for Theme {
+    fn name(self) -> Str {
         match self {
             Theme::City => Str::SurfCity,
             Theme::Canyon => Str::SurfCanyon,
@@ -50,8 +39,7 @@ impl Theme {
         }
     }
 
-    /// The colour along the horizon, warmed by what the music is doing.
-    pub fn glow(self, tint: Rgb) -> Rgb {
+    fn glow(self, tint: Rgb) -> Rgb {
         match self {
             Theme::City => blend(0x3a1a5e, tint, 0.45),
             Theme::Canyon => blend(0xd8602c, tint, 0.3),

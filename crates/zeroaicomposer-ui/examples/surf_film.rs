@@ -11,7 +11,6 @@ use zeroaicomposer_core::music::FORMS;
 use zeroaicomposer_core::settings::Settings;
 use zeroaicomposer_core::surf::{Level, Run, Thing, Track};
 use zeroaicomposer_core::{song, sound};
-use zeroaicomposer_ui::scenery::Theme;
 use zeroaicomposer_ui::screens::{render, Phase, Screen, View};
 use zeroaicomposer_ui::surf::{Road, Scene};
 use zeroaicomposer_ui::{Canvas, Fonts, Lang, SCREEN_H, SCREEN_W};
@@ -27,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tune = song::compose(&settings, seed.parse()?);
     std::fs::write(wav, sound::wav(&sound::made(&tune, 3)))?;
     let track = Track::from_tune(&tune, Level::Normal);
-    let road = Road::new(&track, Theme::of_style(tune.style));
+    let road = Road::new(&track);
     let mut run = Run::new(&track);
     let fonts = Fonts::load(Lang::Fr)?;
     let mut canvas = Canvas::new(SCREEN_W, SCREEN_H, 0);
@@ -43,10 +42,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let phase = if secs < track.length + 0.3 { Phase::Playing { secs } } else { Phase::Done };
-        let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase, menu: false, level: Level::Normal, best: None, record: false, shift: None };
+        let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase, menu: false, level: Level::Normal, auto: true, best: None, record: false, shift: None };
         render(&mut canvas, &fonts, &View { lang: Lang::Fr, screen: Screen::Surf(scene), banner: None });
         out.write_all(&canvas.to_rgba())?;
     }
-    eprintln!("{} {} s, {} / {} notes", tune.title, tune.seconds().round(), run.picked, track.notes());
+    eprintln!("{} {} s, {} / {} notes, {} / {} ribbons", tune.title, tune.seconds().round(), run.picked, track.notes(), run.ribbons, track.ribbons());
     Ok(())
 }

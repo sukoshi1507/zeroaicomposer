@@ -119,13 +119,15 @@ fn bench(fonts: &Fonts) {
     let tune = song::compose(&long, 5);
     let track = Track::from_tune(&tune, Level::Expert);
     for theme in [Theme::City, Theme::Canyon, Theme::Ocean, Theme::Space] {
-        let road = Road::new(&track, theme);
+        let mut track = track.clone();
+        track.theme = theme;
+        let road = Road::new(&track);
         let mut run = Run::new(&track);
         let t = Instant::now();
         for f in 0..100 {
             let secs = track.length * f as f32 / 100.0;
             run.advance(&track, secs);
-            let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase: screens::Phase::Playing { secs }, menu: false, level: Level::Expert, best: None, record: false, shift: None };
+            let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase: screens::Phase::Playing { secs }, menu: false, level: Level::Expert, auto: true, best: None, record: false, shift: None };
             screens::render(&mut canvas, fonts, &screens::View { lang: Lang::En, screen: screens::Screen::Surf(scene), banner: None });
             std::hint::black_box(canvas.to_rgb565());
         }

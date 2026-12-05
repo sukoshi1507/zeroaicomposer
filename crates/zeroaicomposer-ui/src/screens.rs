@@ -470,11 +470,15 @@ mod tests {
         use zeroaicomposer_core::surf::{Level, Run, Track, LEVELS};
         let tune = song::compose(&Settings { style: 8, form: Form::Long, ..Settings::default() }, 4);
         let track = Track::from_tune(&tune, Level::Expert);
-        let worlds = [Theme::City, Theme::Canyon, Theme::Ocean, Theme::Space].map(|theme| Road::new(&track, theme));
+        let worlds = [Theme::City, Theme::Canyon, Theme::Ocean, Theme::Space].map(|theme| {
+            let mut track = track.clone();
+            track.theme = theme;
+            Road::new(&track)
+        });
         for lang in LANGS {
             let Ok(fonts) = Fonts::load(lang) else { return };
             // everything written on the panels fits in them
-            for word in [Str::SurfHow, Str::SurfTune, Str::SurfPick, Str::SurfGo, Str::SurfAgain, Str::SurfNoRecord, Str::SurfCity, Str::SurfCanyon, Str::SurfOcean, Str::SurfSpace] {
+            for word in [Str::SurfHow, Str::SurfTune, Str::SurfPick, Str::SurfGo, Str::SurfAgain, Str::SurfNoRecord, Str::SurfCity, Str::SurfCanyon, Str::SurfOcean, Str::SurfSpace, Str::SurfRibbonHow, Str::SurfAuto, Str::SurfTunnel, Str::SurfClimb, Str::SurfFinal] {
                 assert!(fonts.width(tr(lang, word), 10, true) <= SCREEN_W - 64, "{lang:?} {word:?}");
             }
             for level in LEVELS {
@@ -484,7 +488,7 @@ mod tests {
             for road in &worlds {
                 let mut run = Run::new(&track);
                 let mut show = |run: &Run, phase, menu, best, record| {
-                    let scene = Scene { title: &tune.title, track: &track, road, run, phase, menu, level: Level::Expert, best, record, shift: Some(-40) };
+                    let scene = Scene { title: &tune.title, track: &track, road, run, phase, menu, level: Level::Expert, auto: menu, best, record, shift: Some(-40) };
                     render(&mut c, &fonts, &View { lang, screen: Screen::Surf(scene), banner: None })
                 };
                 show(&run, Phase::Done, true, None, false);

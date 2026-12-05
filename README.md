@@ -38,8 +38,9 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
   up its strongest notes, avoid the blocks. The track bends and banks, climbs while the music holds back, plunges and
   speeds up when it breaks out, and throws the ship off its crests; lines and gates cross it on the beats. Chains of
   notes raise the multiplier in a burst of speed, loud parts shake the picture. Each family of styles has its world: a
-  city at night, a canyon at dusk, a sea with its islands, rings in space. Three levels, and the best score of each
-  melody is kept at each.
+  city at night, a canyon at dusk, a sea with its islands, rings in space, each with its own shape of road. A long
+  piece goes through stages (tunnel, climb and great jump, final stretch), and on the sea long notes are ribbons to
+  stay on. Three levels, and the best score of each melody is kept at each.
 - Help (`H`): a demoscene show with its own tune, "Gradient Dreams" (32 bars, 135 bpm). Its lead is written by the
   network, and one scene shows its 160 neurons as they were for each note you hear.
 - French, English, Japanese and Simplified Chinese (`F2`).
@@ -60,7 +61,7 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
 | | E | export (keeps the melody first) |
 | | G | surf the melody |
 | | L / Esc | library / back |
-| Surf | Left / Right | before the start: level (kept); riding: change lane; at the end: back to the levels |
+| Surf | Left / Right | before the start: level (kept), Up / Down: world (kept); riding: change lane; at the end: back to the levels |
 | | Up / Down | make the picture later / earlier than the sound, by 20 ms (kept) |
 | | Enter / Esc or G | start, or again from the top / back to the player |
 | Library | Enter / D | play / delete |

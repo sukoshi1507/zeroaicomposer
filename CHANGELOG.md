@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 (2026-12-05)
+
+- Surf: each world now lays out its road its own way. Night city: sharp corners, flat streets, more blocks. Canyon:
+  great climbs and many jumps. Ocean: long curves and a regular swell. Space: wide sweeps, leaning far over.
+- A long piece is ridden in stages: a tunnel where the music empties out, a climb that ends on a great jump, golden
+  arches for the last theme, a straight line to a chequered finish.
+- Ocean only, for now: long notes are ribbons that pay as long as the ship stays on them.
+- The world can be picked before the start (Up / Down), or left to the style.
+- The ship changes lane in one smooth move, also when a second change comes before it has arrived.
+- Best scores start again: the roads and the scoring have changed.
+
 ## 0.7.0 (2026-12-05)
 
 - Surf (`G` in the player): ride the melody on a 3D track of three lanes. Its strongest notes are there to pick up,

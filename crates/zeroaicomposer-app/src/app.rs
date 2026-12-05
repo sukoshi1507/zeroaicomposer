@@ -12,11 +12,10 @@ use zeroaicomposer_core::music::{Tune, TIMBRES};
 use zeroaicomposer_core::settings::{self, Settings, ROWS};
 use zeroaicomposer_core::song;
 use zeroaicomposer_core::scores;
-use zeroaicomposer_core::surf::{Level, Run, Track, LEVELS};
+use zeroaicomposer_core::surf::{Level, Run, Theme, Track, LEVELS, THEMES};
 use zeroaicomposer_ui::demo::TIMELINE;
 use zeroaicomposer_ui::i18n::{tr, Lang, Str};
 use zeroaicomposer_ui::screens::{Phase, Screen, View};
-use zeroaicomposer_ui::scenery::Theme;
 use zeroaicomposer_ui::surf::{Road, Scene};
 
 pub const BANNER: Duration = Duration::from_millis(1800);
@@ -79,10 +78,10 @@ struct Ride {
 }
 
 impl Ride {
-    fn new(tune: &Tune, level: Level, scores: Option<&std::path::Path>) -> Box<Ride> {
-        let track = Track::from_tune(tune, level);
-        let (road, run) = (Road::new(&track, Theme::of_style(tune.style)), Run::new(&track));
-        let key = scores::ride(tune, level);
+    fn new(tune: &Tune, level: Level, world: Option<Theme>, scores: Option<&std::path::Path>) -> Box<Ride> {
+        let track = Track::in_world(tune, level, world.unwrap_or_else(|| Theme::of_style(tune.style)));
+        let (road, run) = (Road::new(&track), Run::new(&track));
+        let key = scores::ride(tune, level, track.theme);
         let best = scores.and_then(|path| scores::best(path, key));
         Box::new(Ride { track, road, run, menu: true, waiting: None, key, best, record: false })
     }
@@ -139,6 +138,8 @@ pub struct App {
     shift: i32,
     shifted: Option<Instant>,
     level: Level,
+    /// The world of the surf, when one is picked rather than left to the style.
+    world: Option<Theme>,
     pub muted: bool,
     banner: Option<(String, bool, Instant)>,
     /// Where the melodies are kept.
@@ -168,6 +169,7 @@ impl App {
             help: None,
             shift: read("surf").and_then(|t| t.trim().parse().ok()).map_or(0, |ms: i32| ms.clamp(-SHIFT_MOST, SHIFT_MOST)),
             shifted: None,
+            world: read("surf_world").and_then(|t| t.trim().parse::<usize>().ok()).and_then(|i| THEMES.get(i).copied()),
             level: read("surf_level").and_then(|t| t.trim().parse::<usize>().ok()).and_then(|i| LEVELS.get(i).copied()).unwrap_or_default(),
             muted: false,
             banner: None,
@@ -204,7 +206,7 @@ impl App {
             (None, Mode::Studio) => Screen::Studio { settings: &self.settings, row: self.row },
             (None, Mode::Player(p @ Playback { ride: Some(r), .. })) => {
                 let shift = self.shifted.filter(|at| now.duration_since(*at) < SHIFT_SHOWN).map(|_| self.shift);
-                Screen::Surf(Scene { title: &p.tune.title, track: &r.track, road: &r.road, run: &r.run, phase: self.phase(p, now), menu: r.menu, level: self.level, best: r.best, record: r.record, shift })
+                Screen::Surf(Scene { title: &p.tune.title, track: &r.track, road: &r.road, run: &r.run, phase: self.phase(p, now), menu: r.menu, level: self.level, auto: self.world.is_none(), best: r.best, record: r.record, shift })
             }
             (None, Mode::Player(p)) => Screen::Player { tune: &p.tune, phase: self.phase(p, now), repeat: self.settings.repeat, menu: p.menu },
             (None, Mode::Library) => Screen::Library { entries: &self.shelf.entries, selected: self.shelf.selected, confirm: self.shelf.confirm },
@@ -442,12 +444,12 @@ impl App {
     /// Opens the surf of the melody of the player: the level is picked before it starts.
     fn surf(&mut self) {
         let scores = self.scores();
-        let level = self.level;
+        let (level, world) = (self.level, self.world);
         let Mode::Player(p) = &mut self.mode else { return };
         if matches!(p.step, Step::Writing(_)) {
             return;
         }
-        p.ride = Some(Ride::new(&p.tune, level, scores.as_deref()));
+        p.ride = Some(Ride::new(&p.tune, level, world, scores.as_deref()));
         p.step = Step::Done;
         self.banner = None;
     }
@@ -475,6 +477,16 @@ impl App {
                     let text = (self.level as usize).to_string();
                     self.store("surf_level", &text);
                 }
+                self.surf();
+            }
+            // before the start, up and down pick the world: the one of the style, or any of the four
+            (Key::Up | Key::Down, _) if r.menu => {
+                let all = THEMES.len() as i32 + 1;
+                let now_at = self.world.map_or(0, |w| w as i32 + 1);
+                let next = (now_at + if key == Key::Down { 1 } else { -1 }).rem_euclid(all);
+                self.world = usize::try_from(next - 1).ok().and_then(|i| THEMES.get(i).copied());
+                let text = self.world.map_or_else(|| "auto".to_owned(), |w| (w as usize).to_string());
+                self.store("surf_world", &text);
                 self.surf();
             }
             // up: the picture was ahead of the sound, it comes later
@@ -852,6 +864,23 @@ mod tests {
         a.on_key(Key::Right, t);
         a.on_key(Key::Char('z'), t);
         assert_eq!(app(&dir, t).level, Level::Normal, "kept");
+        // up and down go through the worlds, after the one of the style
+        let own = ride(&a, t).road.theme;
+        assert!(ride(&a, t).auto);
+        let mut seen = Vec::new();
+        for _ in 0..THEMES.len() {
+            a.on_key(Key::Down, t);
+            let s = ride(&a, t);
+            assert!(s.menu && !s.auto && s.shift.is_none() && s.track.theme == s.road.theme);
+            seen.push(s.road.theme);
+        }
+        assert_eq!(seen, THEMES);
+        a.on_key(Key::Up, t);
+        assert_eq!(app(&dir, t).world, Some(Theme::Ocean), "kept");
+        a.on_key(Key::Down, t);
+        a.on_key(Key::Down, t);
+        let s = ride(&a, t);
+        assert!(s.auto && s.road.theme == own && app(&dir, t).world.is_none());
         let t = go(&mut a, t);
         a.on_key(Key::Char('z'), t + secs(1));
         assert_eq!(ride(&a, t).run.lane, 0);
