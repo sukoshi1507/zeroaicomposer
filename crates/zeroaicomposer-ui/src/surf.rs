@@ -10,7 +10,7 @@ use crate::screens::Phase;
 use crate::style::*;
 use crate::widgets::Painter;
 use crate::{Canvas, Rgb, SCREEN_H, SCREEN_W};
-use zeroaicomposer_core::surf::{Beat, Level, Run, Stage, Theme, Thing, Track, LANES, LEVELS, LONGEST};
+use zeroaicomposer_core::surf::{Beat, Level, Mark, Run, Stage, Theme, Thing, Track, LANES, LEVELS, LONGEST};
 
 /// Half the width of the track, and of a lane.
 const HALF: f32 = 1.75;
@@ -112,6 +112,15 @@ struct Jump {
     at: f32,
     leap: f32,
     high: f32,
+    /// The road is missing under it.
+    void: bool,
+}
+
+impl Jump {
+    /// Whether the deck is missing at `distance`: all but a lip at each side.
+    fn open(&self, distance: f32) -> bool {
+        self.void && distance > self.at + 1.0 && distance < self.at + self.leap - 1.5
+    }
 }
 
 /// The shape of a ride, drawn from its track.
@@ -181,18 +190,21 @@ impl Road {
             .stages
             .windows(2)
             .filter(|w| w[0].1 == Stage::Climb && w[1].1 == Stage::Final)
-            .map(|w| Jump { at: track.distance(w[1].0), leap: GREAT.0, high: GREAT.1 })
+            .map(|w| Jump { at: track.distance(w[1].0), leap: GREAT.0, high: GREAT.1, void: false })
             .filter(|j| j.at + j.leap < finish)
             .collect();
-        // and a jump wherever a real climb tips over, away from it
-        let mut jumps = great.clone();
+        // the ravines
+        let mut set = great;
+        set.extend(track.ravines.iter().map(|&(from, to)| Jump { at: track.distance(from), leap: track.distance(to) - track.distance(from), high: 2.4, void: true }));
+        // and a jump wherever a real climb tips over, away from those
+        let mut jumps = set.clone();
         let mut last = 0;
         for i in 28..sections.len() {
             let crest = sections[i - 1].slope > 0.0 && sections[i].slope <= 0.0;
             let distance = (i as i32 - BEFORE) as f32;
-            let clear = great.iter().all(|j| (j.at - distance).abs() >= form.apart as f32);
+            let clear = set.iter().all(|j| (j.at - distance).abs() >= form.apart as f32);
             if crest && clear && i - last >= form.apart && distance + form.leap < finish && sections[i - 14..i].iter().any(|s| s.slope > form.climb) {
-                jumps.push(Jump { at: distance, leap: form.leap, high: form.high });
+                jumps.push(Jump { at: distance, leap: form.leap, high: form.high, void: false });
                 last = i;
             }
         }
@@ -220,6 +232,19 @@ impl Road {
     /// How high above the deck the ship flies at `distance`; what is there to pick up flies with it.
     fn lift(&self, distance: f32) -> f32 {
         self.jumps.iter().find(|j| distance >= j.at && distance < j.at + j.leap).map_or(0.0, |j| j.high * ((distance - j.at) / j.leap * std::f32::consts::PI).sin())
+    }
+
+    /// Whether there is no road at `distance`.
+    fn missing(&self, distance: f32) -> bool {
+        self.jumps.iter().any(|j| j.open(distance))
+    }
+
+    /// The edge of a ravine: a lit lip and the rock below it.
+    fn cliff(&self, s: &mut Painter3d, distance: f32) {
+        let p = self.pose(distance);
+        let wide = HALF + 0.2;
+        s.quad(p.placed(-wide, 0.0, 0.0), p.placed(wide, 0.0, 0.0), p.placed(wide * 0.5, -3.2, 0.0), p.placed(-wide * 0.6, -2.6, 0.0), 0x7a3320);
+        s.quad(p.placed(-wide, 0.09, 0.0), p.placed(wide, 0.09, 0.0), p.placed(wide, -0.12, 0.0), p.placed(-wide, -0.12, 0.0), 0xffc23c);
     }
 
     /// Units of track since the last landing.
@@ -383,6 +408,9 @@ fn scenery_and_beats(s: &mut Painter3d, road: &Road, track: &Track, here: f32, s
         if d > here + SIGHT {
             break;
         }
+        if road.missing(d) {
+            continue;
+        }
         let p = road.pose(d);
         match beat {
             // short lights on the rails
@@ -437,6 +465,39 @@ fn block(s: &mut Painter3d, p: &Pose, x: f32, hit: bool) {
     s.quad(at(-0.3, 0.3, -0.22), at(0.3, 0.3, -0.22), at(0.28, 0.43, -0.22), at(-0.28, 0.43, -0.22), 0x2a0812);
 }
 
+/// A gate across the track: walls over all the lanes but the open one.
+fn portico(s: &mut Painter3d, p: &Pose, open: u8, pulse: f32) {
+    for lane in 0..LANES {
+        let x = (f32::from(lane) - f32::from(LANES - 1) / 2.0) * LANE;
+        let at = |dx: f32, h: f32| p.placed(x + dx, h, 0.0);
+        if lane == open {
+            for side in [-1.0f32, 1.0] {
+                s.quad(at(side * 0.56, 0.0), at(side * 0.45, 0.0), at(side * 0.45, 1.5), at(side * 0.56, 1.5), LIME);
+            }
+        } else {
+            // slats, so that what comes behind stays in sight
+            for k in 0..3 {
+                let h = 0.12 + 0.36 * k as f32;
+                s.quad(at(-0.54, h), at(0.54, h), at(0.54, h + 0.2), at(-0.54, h + 0.2), blend(0xe0364c, TEXT, pulse * 0.35));
+            }
+        }
+    }
+    let beam = |h: f32, thick: f32, color: Rgb, s: &mut Painter3d| s.quad(p.placed(-HALF - 0.2, h, 0.0), p.placed(HALF + 0.2, h, 0.0), p.placed(HALF + 0.2, h + thick, 0.0), p.placed(-HALF - 0.2, h + thick, 0.0), color);
+    beam(1.5, 0.28, 0x2a1f45, s);
+    beam(1.78, 0.08, CYAN, s);
+}
+
+/// A ring around a note of a series.
+fn hoop(s: &mut Painter3d, p: &Pose, x: f32, color: Rgb) {
+    let rim = |k: i32, r: f32| {
+        let (a, b) = (k as f32 * std::f32::consts::TAU / 10.0).sin_cos();
+        p.placed(x + b * r, 0.6 + a * r, 0.0)
+    };
+    for k in 0..10 {
+        s.quad(rim(k, 0.55), rim(k + 1, 0.55), rim(k + 1, 0.68), rim(k, 0.68), if k % 2 == 0 { color } else { blend(color, TEXT, 0.6) });
+    }
+}
+
 /// Where the ship is across the track, and how much it leans into its move.
 fn aside(run: &Run, secs: f32) -> (f32, f32) {
     let (lane, speed) = run.across(secs);
@@ -447,15 +508,19 @@ fn aside(run: &Run, secs: f32) -> (f32, f32) {
 struct Flight {
     x: f32,
     lean: f32,
+    /// Turned around its long axis, in a corkscrew.
+    roll: f32,
     /// Above the deck, on a jump.
     lift: f32,
     /// How far its jets reach, 0 at rest to 1 at the top multiplier.
     drive: f32,
     body: Rgb,
+    /// There is a deck below to carry its shadow.
+    grounded: bool,
 }
 
 fn ship(s: &mut Painter3d, p: &Pose, f: &Flight, secs: f32, tint: Rgb) {
-    let (sn, cs) = (f.lean * 0.45).sin_cos();
+    let (sn, cs) = (f.lean * 0.45 + f.roll).sin_cos();
     let hover = 0.27 + f.lift + (secs * 7.0).sin() * 0.015;
     // x across, h up, z along, leaning around the long axis
     const BIG: f32 = 1.2;
@@ -482,7 +547,9 @@ fn ship(s: &mut Painter3d, p: &Pose, f: &Flight, secs: f32, tint: Rgb) {
     s.tri(at(0.0, 0.1, 0.48), at(-0.1, 0.17, 0.0), at(0.1, 0.17, 0.0), 0x45c8e0);
     // its shadow stays on the deck, smaller the higher it flies
     let k = 1.0 - f.lift / (GREAT.1 * 1.6);
-    s.quad(p.placed(f.x, 0.018, 0.75 * k), p.placed(f.x + 0.5 * k, 0.018, -0.35 * k), p.placed(f.x, 0.018, -0.5 * k), p.placed(f.x - 0.5 * k, 0.018, -0.35 * k), 0x0e0c1c);
+    if f.grounded {
+        s.quad(p.placed(f.x, 0.018, 0.75 * k), p.placed(f.x + 0.5 * k, 0.018, -0.35 * k), p.placed(f.x, 0.018, -0.5 * k), p.placed(f.x - 0.5 * k, 0.018, -0.35 * k), 0x0e0c1c);
+    }
 }
 
 /// 1 at `at`, fading to 0 over `last` seconds; 0 before.
@@ -551,7 +618,11 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
     let shake = (secs * 90.0).sin() * (0.13 * hurt + 0.07 * thump + 0.09 * landing);
     let bump = (secs * 71.0).sin() * (0.05 * thump + 0.11 * landing);
     let eye = behind.placed(x * 0.55 + shake, 1.6 + 0.8 * lift + bump, 0.0);
-    let up = p3(car.up.x, car.up.y + 0.7, car.up.z).unit();
+    // a corkscrew: the ship turns over once, and the eye sways with it
+    let turned = run.rolled_at.map_or(1.0, |at| ((secs - at) / 0.8).clamp(0.0, 1.0));
+    let roll = turned * turned * (3.0 - 2.0 * turned) * std::f32::consts::TAU;
+    let sway = (turned * std::f32::consts::PI).sin() * 0.45;
+    let up = p3(car.up.x, car.up.y + 0.7, car.up.z).unit().plus(car.right, sway).unit();
     // the faster, the wider the eye; and wider still in a burst
     let focal = 158.0 - 34.0 * energy - 12.0 * drive - 30.0 * boost - 5.0 * picked - 16.0 * door;
     let camera = Camera::looking(eye, target.placed(x * 0.4, 0.55 + 0.7 * lift, 0.0), up, focal.max(86.0), 160.0, 80.0);
@@ -562,8 +633,17 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
     while d < here + SIGHT {
         // finer near the eye
         let step = if d < here + 22.0 { 1.0 } else { 2.0 };
-        deck(&mut s, &road.pose(d), &road.pose(d + step), d as i32, tint, pulse);
+        if !road.missing(d + step / 2.0) {
+            deck(&mut s, &road.pose(d), &road.pose(d + step), d as i32, tint, pulse);
+        }
         d += step;
+    }
+    for jump in road.jumps.iter().filter(|j| j.void && j.at < here + SIGHT && j.at + j.leap > here - BACK) {
+        for edge in [jump.at + 1.0, jump.at + jump.leap - 1.5] {
+            if edge > here - BACK + 1.0 {
+                road.cliff(&mut s, edge);
+            }
+        }
     }
     scenery_and_beats(&mut s, road, track, here, secs, tint, pulse);
     let first = track.items.partition_point(|i| i.at < secs - LONGEST - 0.3);
@@ -599,9 +679,20 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
         }
         match item.thing {
             Thing::Note if !run.touched[i] => {
-                let color = blend(heat(track.energy(item.at) + 0.25), 0xc8ff5a, 0.55);
-                gem(&mut s, &ground.raised(flown), across, secs * 3.0 + item.at, color);
-                glow(&mut s, &ground, across, color);
+                let color = match item.mark {
+                    Mark::Air => 0xffc23c,
+                    _ => blend(heat(track.energy(item.at) + 0.25), 0xc8ff5a, 0.55),
+                };
+                let high = ground.raised(flown);
+                gem(&mut s, &high, across, secs * 3.0 + item.at, color);
+                if !road.missing(d) {
+                    glow(&mut s, &ground, across, color);
+                }
+                match item.mark {
+                    Mark::Gate => portico(&mut s, &high, item.lane, pulse),
+                    Mark::Ring { last, .. } => hoop(&mut s, &high, across, if last { 0xffd25a } else { 0x9a7cff }),
+                    Mark::Plain | Mark::Air => {}
+                }
             }
             Thing::Note => {}
             Thing::Block => block(&mut s, &ground.raised(flown), across, run.touched[i]),
@@ -642,7 +733,7 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
         }
     }
     let body = if hurt > 0.0 { ERROR } else if picked > 0.55 { 0xe8ffb0 } else { CREAM };
-    ship(&mut s, &car, &Flight { x, lean, lift, drive, body }, secs, tint);
+    ship(&mut s, &car, &Flight { x, lean, roll, lift, drive, body, grounded: !road.missing(here) }, secs, tint);
 
     // streaks when it flies
     let speed = ((energy - 0.6) / 0.4).max(0.0) + drive * 0.5 + boost;
@@ -694,12 +785,21 @@ fn hud(p: &mut Painter, l: Lang, scene: &Scene, secs: f32) {
     if let Some(word) = word.filter(|_| secs > since && secs - since < 1.6 && boost <= 0.0) {
         centred(p, tr(l, word), 15, if stage == Stage::Final { 0xffd25a } else { TEXT }, 22);
     }
+    if run.rolled_at.is_some_and(|at| secs >= at && secs - at < 1.0) {
+        let word = if run.streak > 1 { format!("{} x{}", tr(l, Str::SurfRoll), run.streak.min(4)) } else { tr(l, Str::SurfRoll).to_owned() };
+        centred(p, &word, 15, 0xc9b4ff, 40);
+    }
     if let Some(ms) = scene.shift {
         centred(p, &format!("{} {ms:+} ms", tr(l, Str::SurfShift)), 11, TEXT, 6);
     }
     let done = (secs / track.length.max(0.1)).clamp(0.0, 1.0);
     p.rect(0, 0, SCREEN_W, 2, 0x25203c);
     p.rect(0, 0, (done * SCREEN_W as f32) as i32, 2, PRIMARY);
+}
+
+/// What a world asks of the rider, said before the start.
+pub fn gesture(theme: Theme) -> Str {
+    [Str::SurfGateHow, Str::SurfAirHow, Str::SurfRibbonHow, Str::SurfRingHow][theme as usize]
 }
 
 pub fn level_name(level: Level) -> Str {
@@ -735,9 +835,7 @@ fn menu(p: &mut Painter, l: Lang, scene: &Scene) {
     }
     let best = scene.best.map_or(tr(l, Str::SurfNoRecord).to_owned(), |best| format!("{} {best}", tr(l, Str::SurfRecord)));
     line(p, &best, 11, true, if scene.best.is_some() { TEXT } else { DIM }, 71);
-    if scene.road.theme.ribbons() {
-        line(p, tr(l, Str::SurfRibbonHow), 9, false, LIME, 85);
-    }
+    line(p, tr(l, gesture(scene.road.theme)), 9, false, LIME, 85);
     line(p, tr(l, Str::SurfPick), 9, false, TEXT, 98);
     line(p, tr(l, Str::SurfHow), 9, false, DIM, 112);
     line(p, tr(l, Str::SurfTune), 9, false, DIM, 126);
@@ -759,8 +857,15 @@ fn results(p: &mut Painter, l: Lang, scene: &Scene) {
         format!("{} {}", tr(l, Str::SurfBest), run.best_chain),
         format!("{} {}", tr(l, Str::SurfBlocks), run.crashes),
     ];
-    if track.ribbons() > 0 {
-        lines.insert(1, format!("{} {}/{}", tr(l, Str::SurfRibbons), run.ribbons, track.ribbons()));
+    // what the world asked for
+    let (word, done, all) = match track.theme {
+        Theme::City => (Str::SurfGates, run.gates, track.gates()),
+        Theme::Canyon => (Str::SurfAir, run.flown, track.flying()),
+        Theme::Ocean => (Str::SurfRibbons, run.ribbons, track.ribbons()),
+        Theme::Space => (Str::SurfRolls, run.rolls, track.series()),
+    };
+    if all > 0 {
+        lines.insert(1, format!("{} {done}/{all}", tr(l, word)));
     }
     for (i, text) in lines.iter().enumerate() {
         line(p, text, 10, false, DIM, 78 + i as i32 * 15);
@@ -835,6 +940,11 @@ mod tests {
                     assert!(j.at + j.leap < track.distance(track.length));
                 }
                 assert!(road.jumps.windows(2).all(|w| w[1].at - w[0].at >= APART as f32), "style {style} {form:?}");
+                assert_eq!(road.jumps.iter().filter(|j| j.void).count(), track.ravines.len(), "style {style} {form:?}");
+                for j in road.jumps.iter().filter(|j| j.void) {
+                    assert!(road.missing(j.at + j.leap / 2.0) && !road.missing(j.at) && !road.missing(j.at + j.leap));
+                    assert!(road.lift(j.at + j.leap / 2.0) > 2.0);
+                }
                 if form == Form::Long {
                     assert_eq!(road.jumps.iter().filter(|j| j.leap == GREAT.0).count(), 1, "style {style}");
                 }

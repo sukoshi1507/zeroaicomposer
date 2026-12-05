@@ -9,7 +9,7 @@ use crate::surf::{Level, Theme};
 /// Rides remembered; the oldest go first.
 const MOST: usize = 500;
 /// Raised when the roads or the scoring change: older scores are no longer to be compared.
-const RULES: u64 = 2;
+const RULES: u64 = 3;
 
 /// What names a ride: the notes and how they are timed, the level and the world. The sound and the band change nothing.
 pub fn ride(tune: &Tune, level: Level, world: Theme) -> u64 {

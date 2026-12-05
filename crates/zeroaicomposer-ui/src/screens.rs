@@ -478,7 +478,7 @@ mod tests {
         for lang in LANGS {
             let Ok(fonts) = Fonts::load(lang) else { return };
             // everything written on the panels fits in them
-            for word in [Str::SurfHow, Str::SurfTune, Str::SurfPick, Str::SurfGo, Str::SurfAgain, Str::SurfNoRecord, Str::SurfCity, Str::SurfCanyon, Str::SurfOcean, Str::SurfSpace, Str::SurfRibbonHow, Str::SurfAuto, Str::SurfTunnel, Str::SurfClimb, Str::SurfFinal] {
+            for word in [Str::SurfHow, Str::SurfTune, Str::SurfPick, Str::SurfGo, Str::SurfAgain, Str::SurfNoRecord, Str::SurfCity, Str::SurfCanyon, Str::SurfOcean, Str::SurfSpace, Str::SurfRibbonHow, Str::SurfGateHow, Str::SurfAirHow, Str::SurfRingHow, Str::SurfAuto, Str::SurfTunnel, Str::SurfClimb, Str::SurfFinal] {
                 assert!(fonts.width(tr(lang, word), 10, true) <= SCREEN_W - 64, "{lang:?} {word:?}");
             }
             for level in LEVELS {

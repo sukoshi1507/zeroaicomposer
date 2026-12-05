@@ -39,8 +39,9 @@ of the PDMX collection, many of which cover protected songs. Credits and rights 
   speeds up when it breaks out, and throws the ship off its crests; lines and gates cross it on the beats. Chains of
   notes raise the multiplier in a burst of speed, loud parts shake the picture. Each family of styles has its world: a
   city at night, a canyon at dusk, a sea with its islands, rings in space, each with its own shape of road. A long
-  piece goes through stages (tunnel, climb and great jump, final stretch), and on the sea long notes are ribbons to
-  stay on. Three levels, and the best score of each melody is kept at each.
+  piece goes through stages (tunnel, climb and great jump, final stretch), and each world asks something of its own:
+  gates to take in the city, notes to catch over the ravines of the canyon, long notes to stay on as ribbons on the sea,
+  series of rings in space that end in a corkscrew. Three levels, and the best score of each melody is kept at each.
 - Help (`H`): a demoscene show with its own tune, "Gradient Dreams" (32 bars, 135 bpm). Its lead is written by the
   network, and one scene shows its 160 neurons as they were for each note you hear.
 - French, English, Japanese and Simplified Chinese (`F2`).

@@ -26,6 +26,16 @@ const TICK: f32 = 0.2;
 const HELD: u32 = 4;
 /// How briskly the ship is drawn to its lane: most of the way in an eighth of a second, settled in a quarter.
 const SPRING: f32 = 22.0;
+/// Seconds over a ravine, and the least from one ravine to the next or to the great jump.
+const FLIGHT: f32 = 1.4;
+const RAVINES_APART: f32 = 8.0;
+/// Rings in a series.
+const SERIES: usize = 4;
+/// What a gate passed adds, a note caught in flight is multiplied by, and a series of rings is worth (times the series
+/// completed in a row, up to four).
+const GATE: u32 = 30;
+const AIR: u32 = 3;
+const ROLL: u32 = 40;
 
 /// The world of a ride: its scenery, the shape of its road and its own rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +135,19 @@ pub enum Thing {
     Note,
 }
 
+/// What a world makes of some of its notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mark {
+    #[default]
+    Plain,
+    /// City: the one open door of a gate; elsewhere is the wall.
+    Gate,
+    /// Canyon: over a ravine.
+    Air,
+    /// Space: a ring of a series.
+    Ring { first: bool, last: bool },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Item {
     /// Seconds from the start of the sound.
@@ -134,6 +157,7 @@ pub struct Item {
     pub thing: Thing,
     /// Seconds a note goes on as a ribbon to stay on; 0: it is picked up in passing.
     pub hold: f32,
+    pub mark: Mark,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +173,8 @@ pub struct Track {
     pub theme: Theme,
     /// When each passage begins, in order.
     pub stages: Vec<(f32, Stage)>,
+    /// Where the road is missing, from and to, in order.
+    pub ravines: Vec<(f32, f32)>,
     /// Seconds.
     pub length: f32,
     pub items: Vec<Item>,
@@ -181,7 +207,7 @@ impl Track {
             far.push(far[far.len() - 1] + speed(e) * theme.pace() * STEP);
         }
         items.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| (a.thing == Thing::Note).cmp(&(b.thing == Thing::Note))));
-        Track { theme, stages, length, items, beats, energy, far }
+        Track { theme, stages, ravines: Vec::new(), length, items, beats, energy, far }
     }
 
     pub fn energy(&self, secs: f32) -> f32 {
@@ -196,6 +222,18 @@ impl Track {
 
     pub fn ribbons(&self) -> usize {
         self.items.iter().filter(|i| i.hold > 0.0).count()
+    }
+
+    pub fn gates(&self) -> usize {
+        self.items.iter().filter(|i| i.mark == Mark::Gate).count()
+    }
+
+    pub fn flying(&self) -> usize {
+        self.items.iter().filter(|i| i.mark == Mark::Air).count()
+    }
+
+    pub fn series(&self) -> usize {
+        self.items.iter().filter(|i| matches!(i.mark, Mark::Ring { last: true, .. })).count()
     }
 
     /// Units of road per second at `secs`.
@@ -328,8 +366,55 @@ impl Track {
             let room = kept.get(k + 1).map_or(length, |next| next.0) - MOVE;
             let hold = long.min(room - at).min(LONGEST);
             let hold = if theme.ribbons() && hold >= SHORTEST { hold } else { 0.0 };
-            notes.push(Item { at, lane, thing: Thing::Note, hold });
+            notes.push(Item { at, lane, thing: Thing::Note, hold, mark: Mark::Plain });
         }
+
+        // what the world makes of some notes, bar by bar where the music plays
+        let (gate_bars, ravine_bars, ring_bars) = [(4, 8, 8), (3, 6, 6), (2, 4, 4)][level as usize];
+        let stage_at = |t: f32| stages[stages.partition_point(|s| s.0 <= t).saturating_sub(1)].1;
+        let finals: Vec<f32> = stages.windows(2).filter(|w| w[0].1 == Stage::Climb && w[1].1 == Stage::Final).map(|w| w[1].0).collect();
+        let mut ravines: Vec<(f32, f32)> = Vec::new();
+        let (mut free, mut i) = (0, 0);
+        while i < notes.len() {
+            let at = notes[i].at;
+            let bar = (at / bar_secs) as usize;
+            let opens = i == 0 || ((notes[i - 1].at / bar_secs) as usize) < bar;
+            if !opens || bar < free || at < CALM_START || flat(at) < 0.35 || matches!(stage_at(at), Stage::Tunnel | Stage::Finish) {
+                i += 1;
+                continue;
+            }
+            match theme {
+                Theme::City => {
+                    notes[i].mark = Mark::Gate;
+                    free = bar + gate_bars;
+                }
+                Theme::Canyon => {
+                    // the take-off is just before its first note, and after the one before
+                    let from = i.checked_sub(1).map_or(at - 0.25, |j| (at - 0.25).max(notes[j].at + 0.02));
+                    let to = from + FLIGHT;
+                    let over = notes[i..].iter().take_while(|n| n.at < to).count();
+                    let clear = ravines.last().is_none_or(|r| from - r.0 >= RAVINES_APART) && finals.iter().all(|f| (from - f).abs() >= RAVINES_APART);
+                    if over >= 2 && clear && to < length - 1.0 {
+                        notes[i..i + over].iter_mut().for_each(|n| n.mark = Mark::Air);
+                        ravines.push((from, to));
+                        free = bar + ravine_bars;
+                    }
+                }
+                Theme::Space => {
+                    if i + SERIES <= notes.len() && notes[i + SERIES - 1].at - at < 2.0 * bar_secs {
+                        for (k, n) in notes[i..i + SERIES].iter_mut().enumerate() {
+                            n.mark = Mark::Ring { first: k == 0, last: k + 1 == SERIES };
+                        }
+                        free = bar + ring_bars;
+                        i += SERIES - 1;
+                    }
+                }
+                Theme::Ocean => {}
+            }
+            i += 1;
+        }
+        // nothing stands in a ravine or at its edges
+        let void = |t: f32| ravines.iter().any(|r| t > r.0 - 0.3 && t < r.1 + 0.5);
 
         // blocks stand beside a note, off the lanes of that note and of its neighbours: following the notes is safe
         let (from, loud_bars, quiet_bars, each) = level.blocks(theme);
@@ -340,13 +425,13 @@ impl Track {
             let bar = (n.at / bar_secs) as usize;
             let force = flat(n.at);
             let room = if bar == held { count < each && blocks.last().is_none_or(|b| n.at - b.at >= BLOCK_GAP) } else { bar >= free_from };
-            if !room || n.at < CALM_START || force < from {
+            if !room || n.at < CALM_START || force < from || n.mark == Mark::Gate || void(n.at) {
                 continue;
             }
             let near = [i.checked_sub(1).map(|j| notes[j].lane), Some(n.lane), notes.get(i + 1).map(|next| next.lane)];
             let open: Vec<u8> = (0..LANES).filter(|l| !near.contains(&Some(*l))).collect();
             if let Some(&beside) = open.get(bar % open.len().max(1)) {
-                blocks.push(Item { at: n.at, lane: beside, thing: Thing::Block, hold: 0.0 });
+                blocks.push(Item { at: n.at, lane: beside, thing: Thing::Block, hold: 0.0, mark: Mark::Plain });
                 count = if bar == held { count + 1 } else { 1 };
                 held = bar;
                 free_from = bar + if force >= 0.65 { loud_bars } else { quiet_bars };
@@ -377,7 +462,7 @@ impl Track {
         beats.sort_by(|a, b| a.0.total_cmp(&b.0));
 
         notes.extend(blocks);
-        Track::new(theme, length, energy, notes, beats, stages)
+        Track { ravines, ..Track::new(theme, length, energy, notes, beats, stages) }
     }
 }
 
@@ -408,6 +493,14 @@ pub struct Run {
     /// Ribbons ridden to their end, and when the last one was.
     pub ribbons: u32,
     pub ribbon_at: Option<f32>,
+    /// Gates passed, notes caught in flight, series of rings completed.
+    pub gates: u32,
+    pub flown: u32,
+    pub rolls: u32,
+    /// Whether no ring of the series under way is missed, the series completed in a row, and when the last one was.
+    whole: bool,
+    pub streak: u32,
+    pub rolled_at: Option<f32>,
 }
 
 /// Notes in a row for each step of the multiplier, and its top.
@@ -418,7 +511,7 @@ const FINE: u32 = 50;
 
 impl Run {
     pub fn new(track: &Track) -> Run {
-        Run { lane: 1, from: 1.0, speed: 0.0, moved: -1.0, next: 0, touched: vec![false; track.items.len()], score: 0, chain: 0, best_chain: 0, picked: 0, crashes: 0, picked_at: None, crashed_at: None, boosted_at: None, holding: None, ribbons: 0, ribbon_at: None }
+        Run { lane: 1, from: 1.0, speed: 0.0, moved: -1.0, next: 0, touched: vec![false; track.items.len()], score: 0, chain: 0, best_chain: 0, picked: 0, crashes: 0, picked_at: None, crashed_at: None, boosted_at: None, holding: None, ribbons: 0, ribbon_at: None, gates: 0, flown: 0, rolls: 0, whole: false, streak: 0, rolled_at: None }
     }
 
     /// Where the ship is seen across the lanes (0 = left) and how fast it crosses them, at `secs`. The game counts it in
@@ -465,6 +558,28 @@ impl Run {
         }
     }
 
+    /// Into a block, or the wall of a gate.
+    fn crash(&mut self, secs: f32) {
+        self.crashes += 1;
+        self.chain = 0;
+        self.score = self.score.saturating_sub(FINE);
+        self.crashed_at = Some(secs);
+    }
+
+    /// Follows a series of rings, one ring `caught` or not.
+    fn ring(&mut self, mark: Mark, caught: bool, secs: f32) {
+        let Mark::Ring { first, last } = mark else { return };
+        self.whole = caught && (first || self.whole);
+        if !self.whole {
+            self.streak = 0;
+        } else if last {
+            self.rolls += 1;
+            self.streak += 1;
+            self.score += ROLL * self.streak.min(4) * self.multiplier();
+            self.rolled_at = Some(secs);
+        }
+    }
+
     /// Decides everything met up to `secs`, in the lane held since the last call.
     pub fn advance(&mut self, track: &Track, secs: f32) {
         self.ride_ribbon(track, secs);
@@ -473,10 +588,7 @@ impl Run {
             match item.thing {
                 Thing::Block if here => {
                     self.touched[self.next] = true;
-                    self.crashes += 1;
-                    self.chain = 0;
-                    self.score = self.score.saturating_sub(FINE);
-                    self.crashed_at = Some(secs);
+                    self.crash(secs);
                 }
                 Thing::Block => {}
                 Thing::Note if here => {
@@ -488,8 +600,17 @@ impl Run {
                         self.boosted_at = Some(secs);
                     }
                     self.best_chain = self.best_chain.max(self.chain);
-                    self.score += POINTS * self.multiplier();
+                    let worth = if item.mark == Mark::Air { AIR } else { 1 };
+                    self.score += POINTS * worth * self.multiplier();
                     self.picked_at = Some(secs);
+                    match item.mark {
+                        Mark::Gate => {
+                            self.gates += 1;
+                            self.score += GATE * self.multiplier();
+                        }
+                        Mark::Air => self.flown += 1,
+                        mark => self.ring(mark, true, secs),
+                    }
                     if item.hold > 0.0 {
                         self.holding = Some((self.next, 0));
                         self.ride_ribbon(track, secs);
@@ -497,7 +618,13 @@ impl Run {
                 }
                 // there is still time to get there
                 Thing::Note if secs < item.at + GRACE => break,
-                Thing::Note => self.chain = 0,
+                Thing::Note => {
+                    self.chain = 0;
+                    if item.mark == Mark::Gate {
+                        self.crash(secs);
+                    }
+                    self.ring(item.mark, false, secs);
+                }
             }
             self.next += 1;
         }
@@ -550,6 +677,7 @@ mod tests {
                 let run = perfect(&track);
                 assert_eq!((run.picked as usize, run.crashes, run.share(&track)), (track.notes(), 0, 100), "style {style} {form:?}");
                 assert_eq!(run.best_chain as usize, track.notes());
+                assert_eq!((run.gates as usize, run.flown as usize, run.rolls as usize, run.ribbons as usize), (track.gates(), track.flying(), track.series(), track.ribbons()), "style {style} {form:?}");
                 blocks += track.items.len() - track.notes();
             }
         }
@@ -596,8 +724,8 @@ mod tests {
 
     #[test]
     fn a_late_move_still_counts_and_a_block_costs() {
-        let note = |at, lane| Item { at, lane, thing: Thing::Note, hold: 0.0 };
-        let track = Track::new(Theme::City, 5.0, vec![0.5; 50], vec![note(1.0, 1), note(2.0, 2), note(3.0, 0), Item { at: 3.0, lane: 2, thing: Thing::Block, hold: 0.0 }], vec![], vec![]);
+        let note = |at, lane| Item { at, lane, thing: Thing::Note, hold: 0.0, mark: Mark::Plain };
+        let track = Track::new(Theme::City, 5.0, vec![0.5; 50], vec![note(1.0, 1), note(2.0, 2), note(3.0, 0), Item { at: 3.0, lane: 2, thing: Thing::Block, hold: 0.0, mark: Mark::Plain }], vec![], vec![]);
         let mut run = Run::new(&track);
         run.advance(&track, 1.02);
         assert_eq!((run.picked, run.score), (1, 10));
@@ -612,7 +740,7 @@ mod tests {
 
     #[test]
     fn a_ribbon_pays_while_it_is_held_and_leaving_it_loses_the_rest() {
-        let ribbon = |at, hold| Item { at, lane: 1, thing: Thing::Note, hold };
+        let ribbon = |at, hold| Item { at, lane: 1, thing: Thing::Note, hold, mark: Mark::Plain };
         let track = Track::new(Theme::Ocean, 9.0, vec![0.5; 90], vec![ribbon(1.0, 1.0), ribbon(3.0, 1.0), ribbon(5.0, 1.0)], vec![], vec![]);
         let mut run = Run::new(&track);
         for f in 0..=60 {
@@ -677,5 +805,55 @@ mod tests {
         }
         assert!(far < 0.4, "a step of {far} lane between two pictures");
         assert!(before.abs() < 0.01 && run.lane == 0);
+    }
+
+    #[test]
+    fn each_world_has_a_gesture_of_its_own() {
+        for style in 0..16 {
+            let tune = compose(&Settings { style, form: Form::Long, ..Settings::default() }, 11);
+            for theme in THEMES {
+                let [easy, _, expert] = LEVELS.map(|l| Track::in_world(&tune, l, theme));
+                for t in [&easy, &expert] {
+                    let had = [t.gates(), t.flying(), t.ribbons(), t.series()];
+                    for (k, n) in had.into_iter().enumerate() {
+                        assert_eq!(n > 0, k == theme as usize, "style {style} {theme:?}: {had:?}");
+                    }
+                    assert_eq!(t.ravines.is_empty(), theme != Theme::Canyon);
+                    assert!(t.ravines.windows(2).all(|w| w[1].0 - w[0].0 >= RAVINES_APART));
+                    for i in &t.items {
+                        let over = t.ravines.iter().any(|r| i.at >= r.0 && i.at < r.1);
+                        assert_eq!(i.mark == Mark::Air, over && i.thing == Thing::Note);
+                        assert!(!(over && i.thing == Thing::Block));
+                    }
+                }
+                assert!(expert.gates() >= easy.gates() && expert.ravines.len() >= easy.ravines.len() && expert.series() >= easy.series());
+            }
+        }
+    }
+
+    #[test]
+    fn gates_ravines_and_rings_pay_or_cost() {
+        let note = |at, mark| Item { at, lane: 1, thing: Thing::Note, hold: 0.0, mark };
+        let ring = |at, k| note(at, Mark::Ring { first: k == 0, last: k == 1 });
+        let items = vec![note(1.0, Mark::Gate), note(2.0, Mark::Air), ring(3.0, 0), ring(4.0, 1), ring(5.0, 0), ring(6.0, 1), ring(7.0, 0), ring(8.0, 1), note(9.0, Mark::Gate)];
+        let track = Track::new(Theme::City, 10.0, vec![0.5; 100], items, vec![], vec![]);
+        let mut run = Run::new(&track);
+        run.advance(&track, 1.0);
+        assert_eq!((run.score, run.gates), (10 + GATE, 1));
+        run.advance(&track, 2.0);
+        assert_eq!((run.score, run.flown), (40 + AIR * 10, 1));
+        run.advance(&track, 4.0);
+        assert_eq!((run.score, run.rolls, run.streak, run.rolled_at), (90 + ROLL, 1, 1, Some(4.0)));
+        run.advance(&track, 6.0);
+        assert_eq!((run.rolls, run.streak, run.score), (2, 2, 150 + 2 * ROLL));
+        // a ring missed ends the streak, even if the last one is caught
+        run.steer(&track, 6.5, 1);
+        run.advance(&track, 7.2);
+        run.steer(&track, 7.5, -1);
+        run.advance(&track, 8.0);
+        assert_eq!((run.rolls, run.streak, run.crashes), (2, 0, 0));
+        run.steer(&track, 8.5, -1);
+        run.advance(&track, 9.5);
+        assert_eq!((run.gates, run.crashes, run.chain), (1, 1, 0));
     }
 }

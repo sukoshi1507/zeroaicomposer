@@ -113,6 +113,13 @@ strings! {
     SurfNotes: "Notes ramassées :", "Notes picked up:", "集めた音符:", "拾到音符:";
     SurfBest: "Meilleur enchaînement :", "Best chain:", "最大コンボ:", "最长连击:";
     SurfBlocks: "Obstacles touchés :", "Blocks hit:", "ぶつかった数:", "撞到障碍:";
+    SurfGateHow: "Portiques : passez par la porte verte", "Gates: take the green door", "ゲートは緑の扉を通る", "门：从绿色通道穿过";
+    SurfAirHow: "Ravins : les notes en vol comptent triple", "Ravines: notes in flight count triple", "峡谷：空中の音符は3倍", "峡谷：空中音符三倍得分";
+    SurfRingHow: "4 anneaux d'affilée : une vrille", "4 rings in a row: a corkscrew", "リング4連続できりもみ", "连续4环：螺旋翻滚";
+    SurfRoll: "Vrille !", "Corkscrew!", "きりもみ！", "螺旋翻滚！";
+    SurfGates: "Portiques passés :", "Gates passed:", "通ったゲート:", "通过的门:";
+    SurfAir: "Notes en vol :", "Notes in flight:", "空中の音符:", "空中音符:";
+    SurfRolls: "Vrilles :", "Corkscrews:", "きりもみ:", "螺旋翻滚:";
     SurfAuto: "selon le style", "by style", "スタイル順", "按风格";
     SurfTunnel: "Tunnel", "Tunnel", "トンネル", "隧道";
     SurfClimb: "La montée", "The climb", "上り坂", "爬升";

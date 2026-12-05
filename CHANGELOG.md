@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (2026-12-05)
+
+- Surf: every world now asks something of its own, as the sea does with its ribbons. Night city: gates with one open
+  door; missing it is a crash. Canyon: ravines where the road is gone; the notes caught in flight count triple. Space:
+  series of four rings; a whole series throws the ship into a corkscrew and pays more each time in a row.
+- Best scores start again: the scoring has changed.
+
 ## 0.8.0 (2026-12-05)
 
 - Surf: each world now lays out its road its own way. Night city: sharp corners, flat streets, more blocks. Canyon:
