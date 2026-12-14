@@ -311,8 +311,12 @@ pub fn render(log: &Log, len: usize) -> Vec<f32> {
             Psg::step,
         );
         let mut fm = vec![0.0; len];
-        for part in parts {
-            let part = part.join().unwrap_or_default();
+        for (i, part) in parts.into_iter().enumerate() {
+            // the panic itself has been printed by its thread: what it costs is said too
+            let part = part.join().unwrap_or_else(|_| {
+                eprintln!("zeroaicomposer: FM channel group {i} failed and is silent");
+                Vec::new()
+            });
             fm.iter_mut().zip(part).for_each(|(a, b)| *a += b);
         }
         (fm, psg)

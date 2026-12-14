@@ -228,6 +228,7 @@ fn beside(p: &Pose, out: f32) -> impl Fn(f32, f32, f32) -> P3 {
 }
 
 /// A box without its back: the face towards us, the face towards the track, the top.
+#[allow(clippy::too_many_arguments)] // a position, a size and a style
 fn slab(s: &mut Painter3d, at: &impl Fn(f32, f32, f32) -> P3, near: f32, w: f32, d: f32, from: f32, to: f32, front: Rgb, flank: Rgb) {
     s.quad(at(-w, from, -d), at(w, from, -d), at(w, to, -d), at(-w, to, -d), front);
     s.quad(at(near, from, -d), at(near, from, d), at(near, to, d), at(near, to, -d), flank);
@@ -387,6 +388,7 @@ fn on_ground(s: &mut Painter3d, p: &Pose, from: f32, to: f32, color: Rgb) {
 }
 
 /// What stands around the cross-section `i` of the track.
+#[allow(clippy::too_many_arguments)] // a position, a size and a style
 pub(crate) fn around(s: &mut Painter3d, theme: Theme, p: &Pose, i: i32, seed: u32, tint: Rgb, pulse: f32, secs: f32) {
     let pick = |side: f32| move |salt: u32| chance(i * 2 + i32::from(side > 0.0), seed ^ salt);
     let every = |n: i32| i.rem_euclid(n) == 0;

@@ -17,7 +17,7 @@ use zerostack_cardputer3d::demo::starfield::Starfield;
 use zerostack_cardputer3d::demo::tesseract::tesseract;
 use zerostack_cardputer3d::demo::Timeline;
 use zerostack_cardputer3d::synth::RATE;
-use zerostack_cardputer3d::{hsv, smooth, v3, Camera, Scene, Surface, Xf, V3};
+use zerostack_cardputer3d::{hsv, smooth, v3, Camera, Scene, Xf, V3};
 
 /// Bars of each scene (their total is the length of the tune).
 const SCENE_BARS: [u32; 6] = [4, 6, 6, 6, 6, 4];
@@ -28,24 +28,6 @@ const STUDIO: usize = 2;
 const ROLL: usize = 3;
 const KEEP: usize = 4;
 const SCROLL_PX_PER_S: f32 = 55.0;
-
-impl Surface for Canvas {
-    fn width(&self) -> i32 {
-        self.w
-    }
-    fn height(&self) -> i32 {
-        self.h
-    }
-    fn set(&mut self, x: i32, y: i32, c: u32) {
-        Canvas::set(self, x, y, c)
-    }
-    fn get(&self, x: i32, y: i32) -> Option<u32> {
-        Canvas::get(self, x, y)
-    }
-    fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: u32) {
-        Canvas::fill_rect(self, x, y, w, h, c)
-    }
-}
 
 fn centred(p: &mut Painter, s: &str, px: u32, bold: bool, color: u32, y: i32) {
     p.text_centered(s, px, bold, 0x000000, 1, y + 1, SCREEN_W, px as i32 + 4);

@@ -3,6 +3,7 @@
 //! by the app's network (fixed seeds, so it is the same every time) over the chords it was given; bass, arpeggios and
 //! drums are added from the voices of `zerostack-cardputer3d`. No sample, no file.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use zeroaicomposer_core::arrange::Chord;
@@ -192,9 +193,12 @@ pub fn pcm() -> &'static [i16] {
 
 /// Works the tune out on a background thread, so the help opens at once.
 pub fn prewarm() {
-    std::thread::spawn(|| {
-        pcm();
-    });
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    if !ASKED.swap(true, Ordering::Relaxed) {
+        std::thread::spawn(|| {
+            pcm();
+        });
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! What the studio is set to, row by row, and how it is kept from one launch to the next.
 
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::music::{Form, Timbre, ALL_STYLE_NAMES, FORMS, TIMBRES};
 use crate::network::{Order, STYLE_COUNT};
@@ -188,14 +191,34 @@ pub fn config_dir() -> Option<PathBuf> {
     Some(base.join("zeroaicomposer"))
 }
 
-/// Writes through a temporary file, so that a power cut leaves the old or the new content.
-pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+/// Replaces the file through a temporary one that reaches the card before it takes the name, so that a power cut
+/// leaves the old or the new content.
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
+    replace(path, text, true)
+}
+
+/// [`write()`] without waiting for the card, for what may be lost and is written while the screen moves.
+pub fn write_soon(path: &Path, text: &str) -> io::Result<()> {
+    replace(path, text, false)
+}
+
+fn replace(path: &Path, text: &str, durable: bool) -> io::Result<()> {
+    static WRITES: AtomicU32 = AtomicU32::new(0);
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let name = path.file_name().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?.to_string_lossy();
+    // a name of its own: two writers, or a file of the user's, are never written over
+    let tmp = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), WRITES.fetch_add(1, Ordering::Relaxed)));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    let written = file.write_all(text.as_bytes()).and_then(|()| if durable { file.sync_all() } else { Ok(()) });
+    let done = written.and_then(|()| std::fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    } else if durable {
+        // the new name too; some file systems refuse, and the content is safe already
+        let _ = File::open(dir).and_then(|d| d.sync_all());
     }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(tmp, path)
+    done
 }
 
 #[cfg(test)]
@@ -225,6 +248,24 @@ mod tests {
         let p = tmp.path().join("x/settings");
         write(&p, &s.serialise()).unwrap();
         assert_eq!(Settings::parse(&std::fs::read_to_string(p).unwrap()), s);
+    }
+
+    #[test]
+    fn a_write_replaces_the_file_and_touches_no_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("settings");
+        std::fs::write(tmp.path().join("settings.tmp"), "mine").unwrap();
+        for text in ["one", "two"] {
+            write(&p, text).unwrap();
+            write_soon(&p, text).unwrap();
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), text);
+        }
+        assert_eq!(std::fs::read_to_string(tmp.path().join("settings.tmp")).unwrap(), "mine");
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 2, "no temporary file left");
+        // a folder where the file should be: refused, and nothing left behind
+        std::fs::create_dir(tmp.path().join("taken")).unwrap();
+        assert!(write(&tmp.path().join("taken"), "x").is_err());
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 3);
     }
 
     #[test]

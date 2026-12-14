@@ -95,7 +95,7 @@ listed. Settings of earlier versions start again from the defaults. Nothing is e
 | Mega Drive | `.vgm` | register log of the YM2612 (FM) and the SN76489 |
 
 The ROMs show a plain screen and play the piece in a loop. The players are a few dozen bytes of 6502 and SM83,
-assembled by the app (`export/chips.rs`). An epic piece does not fit as written: its repeated passages are then stored
+assembled by the app (`export/chips/`). An epic piece does not fit as written: its repeated passages are then stored
 once, and a slightly longer player calls them back.
 
 ## The console sounds
@@ -122,9 +122,23 @@ Nothing was compared with real hardware.
 Cross building needs the `aarch64-unknown-linux-gnu` Rust target and `aarch64-linux-gnu-gcc`.
 On the device: `sudo apt install ./ZeroAIComposer_*_arm64.deb`.
 
-Screens without a device: `zeroaicomposer --png out.png [--scene writing|player|library [--menu]] [--help-at 10]
-[--lang en] [--seed 1]`; the help's tune: `--demo-wav tune.wav`; timings: `--bench`.
 Sample pieces in every format: `cargo run --release -p zeroaicomposer-core --example samples -- DIR`.
+
+The code is mapped in `docs/ARCHITECTURE.md`.
+
+## Command line
+
+The app takes no option on the device. These are for captures and measures, on any Linux with the Noto CJK fonts:
+
+| Option | What it does |
+|---|---|
+| `--png OUT.png` | draw one screen into a file and leave |
+| `--scene studio\|writing\|player\|library\|surf` | which one (with `--png`, as are the next three) |
+| `--menu`, `--at SECONDS`, `--help-at SECONDS` | the export menu, this far into the melody, or into the help |
+| `--style 0-15`, `--form 0-4`, `--lang fr\|en\|ja\|zh`, `--seed N` | what is composed, and in which language |
+| `--demo-wav OUT.wav` | write the tune of the help |
+| `--bench` | measure composing, sound, saving, exporting and drawing |
+| `-h`, `-V` | help, version |
 
 ## The network
 

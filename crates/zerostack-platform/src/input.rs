@@ -247,11 +247,7 @@ impl Keypad {
         if let Some(k) = Self::named() {
             return vec![k];
         }
-        let Ok(rd) = fs::read_dir("/dev/input") else { return Vec::new() };
-        let mut paths: Vec<PathBuf> =
-            rd.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("event"))).collect();
-        paths.sort();
-        paths.iter().filter_map(Keypad::open).collect()
+        event_devices(Path::new("/dev/input")).iter().filter_map(Keypad::open).collect()
     }
 
     /// Returns the key events available now (auto-repeat and ignored keys are dropped).
@@ -278,6 +274,45 @@ impl Keypad {
         self.buf.drain(..whole);
         out
     }
+}
+
+/// How often `/dev/input` is looked at.
+const HOTPLUG_EVERY: Duration = Duration::from_secs(3);
+
+/// Says when input devices have come or gone, so that a keyboard plugged in again is picked up.
+pub struct Hotplug {
+    dir: PathBuf,
+    seen: Vec<PathBuf>,
+    next: Instant,
+}
+
+impl Hotplug {
+    pub fn new(dir: impl Into<PathBuf>, now: Instant) -> Self {
+        let dir = dir.into();
+        let seen = event_devices(&dir);
+        Self { dir, seen, next: now + HOTPLUG_EVERY }
+    }
+
+    /// True when the devices are not those of the last look: time to call [`Keypad::discover`] again.
+    pub fn changed(&mut self, now: Instant) -> bool {
+        if now < self.next {
+            return false;
+        }
+        self.next = now + HOTPLUG_EVERY;
+        let found = event_devices(&self.dir);
+        let changed = found != self.seen;
+        self.seen = found;
+        changed
+    }
+}
+
+/// The `event*` nodes of `dir`, in order.
+fn event_devices(dir: &Path) -> Vec<PathBuf> {
+    let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
+    let mut paths: Vec<PathBuf> =
+        rd.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("event"))).collect();
+    paths.sort();
+    paths
 }
 
 /// One raw event to a key event, updating the Shift state.
@@ -494,6 +529,41 @@ mod tests {
         assert_eq!(decode(EV_KEY, code::A, 0, &mut shift), Some(KeyEvent { key: Key::Char('A'), pressed: false }));
         decode(EV_KEY, code::RIGHTSHIFT, 0, &mut shift);
         assert!(!shift);
+    }
+
+    #[test]
+    fn events_are_read_whole_even_when_they_arrive_in_pieces() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("events");
+        let event = |c: u16, value: i32| {
+            let mut e = vec![0u8; 16];
+            e.extend(EV_KEY.to_ne_bytes());
+            e.extend(c.to_ne_bytes());
+            e.extend(value.to_ne_bytes());
+            e
+        };
+        let mut bytes = [event(code::A, 1), event(code::A, 0)].concat();
+        let rest = bytes.split_off(30);
+        fs::write(&path, &bytes).unwrap();
+        let mut pad = Keypad { file: File::open(&path).unwrap(), shift: false, buf: Vec::new() };
+        let a = Key::Char('a');
+        assert_eq!(pad.poll(), [KeyEvent { key: a, pressed: true }]);
+        std::io::Write::write_all(&mut fs::OpenOptions::new().append(true).open(&path).unwrap(), &rest).unwrap();
+        assert_eq!(pad.poll(), [KeyEvent { key: a, pressed: false }]);
+    }
+
+    #[test]
+    fn a_device_that_comes_or_goes_is_noticed_at_the_next_look() {
+        let tmp = tempfile::tempdir().unwrap();
+        let t = Instant::now();
+        let mut watch = Hotplug::new(tmp.path(), t);
+        fs::write(tmp.path().join("event7"), "").unwrap();
+        fs::write(tmp.path().join("mouse0"), "").unwrap();
+        assert!(!watch.changed(t), "not before its time");
+        assert!(watch.changed(t + HOTPLUG_EVERY));
+        assert!(!watch.changed(t + HOTPLUG_EVERY * 2), "said once");
+        fs::remove_file(tmp.path().join("event7")).unwrap();
+        assert!(watch.changed(t + HOTPLUG_EVERY * 3));
     }
 
     #[test]

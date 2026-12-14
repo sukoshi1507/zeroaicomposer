@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A pixel canvas (0xRRGGBB) with clipped drawing primitives, and the conversions the outputs need.
 
+use zerostack_cardputer3d::Surface;
+
 pub type Rgb = u32;
 
 pub struct Canvas {
@@ -53,6 +55,7 @@ impl Canvas {
     }
 
     /// A filled box with a border of `bw` pixels drawn inside it (like a CSS border-box).
+    #[allow(clippy::too_many_arguments)] // a position, a size and a style
     pub fn bordered(&mut self, x: i32, y: i32, w: i32, h: i32, fill: Rgb, bw: i32, border: Rgb) {
         self.fill_rect(x, y, w, h, border);
         self.fill_rect(x + bw, y + bw, w - 2 * bw, h - 2 * bw, fill);
@@ -103,6 +106,25 @@ impl Canvas {
             })
             .flat_map(u16::to_le_bytes)
             .collect()
+    }
+}
+
+// so that the 3D of zerostack-cardputer3d draws on it
+impl Surface for Canvas {
+    fn width(&self) -> i32 {
+        self.w
+    }
+    fn height(&self) -> i32 {
+        self.h
+    }
+    fn set(&mut self, x: i32, y: i32, c: u32) {
+        Canvas::set(self, x, y, c)
+    }
+    fn get(&self, x: i32, y: i32) -> Option<u32> {
+        Canvas::get(self, x, y)
+    }
+    fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: u32) {
+        Canvas::fill_rect(self, x, y, w, h, c)
     }
 }
 

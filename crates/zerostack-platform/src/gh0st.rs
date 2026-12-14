@@ -3,8 +3,6 @@
 //! the screen on during long work. Every call does nothing on a system without the link.
 //! The same file is used by the ZeroStack apps.
 
-#![allow(dead_code)] // each app uses its own part of it
-
 use std::os::fd::RawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -138,7 +136,9 @@ pub fn wait(fds: &[RawFd], timeout: Duration) {
     }
     let mut set: Vec<libc::pollfd> = fds.iter().map(|&fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect();
     // SAFETY: the array is valid for its length.
-    let n = unsafe { libc::poll(set.as_mut_ptr(), set.len() as libc::nfds_t, timeout.as_millis() as libc::c_int) };
+    let n = unsafe {
+        libc::poll(set.as_mut_ptr(), set.len() as libc::nfds_t, libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX))
+    };
     // A device that went away is always "ready": do not spin on it.
     if n > 0 && set.iter().any(|p| p.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0) {
         std::thread::sleep(BUSY_STEP);

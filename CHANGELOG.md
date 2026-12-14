@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.1 (2026-12-15)
+
+- Saving and exporting no longer hold up the screen and the keys: "Preparing..." shows until the file is written, and
+  leaving the app waits for it.
+- When neither `pw-cat` nor `aplay` can be started, the app says that no audio player was found.
+- A keyboard plugged in again while the app runs is picked up.
+- Settings and best scores reach the card before they replace the old file.
+- Command line: `--help` and `--version`; a mistyped or incomplete option is refused instead of opening the app.
+- Screenshots no longer depend on the unmaintained `chrono` crate.
+- Inside: code split into smaller modules, the CardputerZero side in a crate of its own (`zerostack-platform`), tests
+  for damaged files, exports and the framebuffer, and checks of format, dependencies and oldest Rust in CI.
+
 ## 0.9.0 (2026-12-05)
 
 - Surf: every world now asks something of its own, as the sea does with its ribbons. Night city: gates with one open

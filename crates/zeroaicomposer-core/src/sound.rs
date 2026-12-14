@@ -78,10 +78,18 @@ pub struct Playing {
 impl Playing {
     pub fn start(pcm: Arc<Vec<i16>>, repeat: bool) -> Playing {
         let rate = RATE.to_string();
-        let players: [(&str, &[&str]); 2] = [
-            ("pw-cat", &["--playback", "--raw", "--rate", &rate, "--channels", "1", "--format", "s16", "-"]),
-            ("aplay", &["-q", "-t", "raw", "-f", "S16_LE", "-r", &rate, "-c", "1", "-D", "default"]),
-        ];
+        Self::through(
+            &[
+                ("pw-cat", &["--playback", "--raw", "--rate", &rate, "--channels", "1", "--format", "s16", "-"]),
+                ("aplay", &["-q", "-t", "raw", "-f", "S16_LE", "-r", &rate, "-c", "1", "-D", "default"]),
+            ],
+            pcm,
+            repeat,
+        )
+    }
+
+    /// With the first of `players` that can be started.
+    fn through(players: &[(&str, &[&str])], pcm: Arc<Vec<i16>>, repeat: bool) -> Playing {
         let mut child = players
             .iter()
             .find_map(|(c, a)| Command::new(c).args(*a).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok());
@@ -94,6 +102,11 @@ impl Playing {
             });
         }
         Playing { child, repeat }
+    }
+
+    /// No player program could be started: nothing is heard.
+    pub fn is_silent(&self) -> bool {
+        self.child.is_none()
     }
 
     /// Whether to start again at the end.
@@ -188,6 +201,14 @@ mod tests {
         assert_eq!(*first, render(&t, 2));
         assert_eq!(*made(&t, 2), *first);
         assert_ne!(*made(&t, 4), *first);
+    }
+
+    #[test]
+    fn without_a_player_program_it_is_silent_and_says_so() {
+        let none = Playing::through(&[("/nonexistent/player", &[])], Arc::new(vec![1; 100]), false);
+        assert!(none.is_silent());
+        let next = Playing::through(&[("/nonexistent/player", &[]), ("true", &[])], Arc::new(vec![1; 100]), false);
+        assert!(!next.is_silent());
     }
 
     #[test]

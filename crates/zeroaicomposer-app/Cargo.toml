@@ -11,7 +11,10 @@ name = "zeroaicomposer"
 path = "src/main.rs"
 
 [dependencies]
-libc = "0.2"
 zeroaicomposer-core = { path = "../zeroaicomposer-core" }
 zeroaicomposer-ui = { path = "../zeroaicomposer-ui" }
+zerostack-platform = { path = "../zerostack-platform" }
 zerostack-cardputer3d.workspace = true
+
+[lints]
+workspace = true
