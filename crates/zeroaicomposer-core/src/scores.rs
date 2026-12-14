@@ -14,7 +14,8 @@ const RULES: u64 = 3;
 /// What names a ride: the notes and how they are timed, the level and the world. The sound and the band change nothing.
 pub fn ride(tune: &Tune, level: Level, world: Theme) -> u64 {
     let head = [RULES, u64::from(tune.style), u64::from(tune.bpm), u64::from(tune.swing), level as u64, world as u64];
-    let notes = tune.notes.iter().flat_map(|n| [n.midi.map_or(255, u64::from), (n.start * 100.0).round() as u64, (n.len * 100.0).round() as u64]);
+    let notes =
+        tune.notes.iter().flat_map(|n| [n.midi.map_or(255, u64::from), (n.start * 100.0).round() as u64, (n.len * 100.0).round() as u64]);
     head.into_iter().chain(notes).fold(0xcbf2_9ce4_8422_2325, |h, v| (h ^ v).wrapping_mul(0x0100_0000_01b3))
 }
 

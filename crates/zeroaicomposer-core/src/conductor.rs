@@ -4,8 +4,8 @@
 //! a bridge that empties out and builds up again, a last theme with everything), and drums, bass, accompaniment and
 //! pads follow it. Each style has its temper: what suits a techno track would trample a bossa.
 
-use crate::colour;
 use crate::arrange::{bass_note, comp_note, Chord, Drum, Event, Groove, Score};
+use crate::colour;
 use crate::music::{Form, BAR};
 use crate::song::{sections, Section};
 
@@ -229,11 +229,7 @@ fn drums_of(mood: Mood, groove: &Groove, bar: &Bar) -> Vec<(u32, Drum)> {
         }
     }
     let door = bar.within == 0 && bar.at > 0 && matches!(mood, Mood::Theme | Mood::Lift | Mood::Break | Mood::Peak);
-    let crash = if gentle {
-        door && mood == Mood::Peak
-    } else {
-        door || (mood == Mood::Peak && bar.within == 4)
-    };
+    let crash = if gentle { door && mood == Mood::Peak } else { door || (mood == Mood::Peak && bar.within == 4) };
     if crash {
         hits.push((0, Drum::Crash));
     }
@@ -243,7 +239,11 @@ fn drums_of(mood: Mood, groove: &Groove, bar: &Bar) -> Vec<(u32, Drum)> {
 /// Adds one bar of the band to the score.
 pub(crate) fn play(score: &mut Score, mood: Mood, groove: &Groove, bar: &Bar) {
     let at = bar.at;
-    score.bass.extend(bass_of(mood, groove, bar).iter().map(|&(s, l, i)| Event { start: at + s, len: l, midi: bass_note(bar.chord, bar.next, i) }));
+    score.bass.extend(bass_of(mood, groove, bar).iter().map(|&(s, l, i)| Event {
+        start: at + s,
+        len: l,
+        midi: bass_note(bar.chord, bar.next, i),
+    }));
     for &(s, l, i) in &comp_of(mood, groove, bar.style) {
         // the second half of the last theme climbs an octave
         let up = if mood == Mood::Peak && bar.within >= bar.len / 2 { 12 } else { 0 };
@@ -262,7 +262,11 @@ pub(crate) fn play(score: &mut Score, mood: Mood, groove: &Groove, bar: &Bar) {
             .lead
             .iter()
             .filter(|e| (at..at + BAR as u32).contains(&e.start))
-            .map(|e| Event { start: e.start, len: if up == 7 { 1 } else { e.len }, midi: (i16::from(e.midi) + i16::from(up)).clamp(0, 127) as u8 })
+            .map(|e| Event {
+                start: e.start,
+                len: if up == 7 { 1 } else { e.len },
+                midi: (i16::from(e.midi) + i16::from(up)).clamp(0, 127) as u8,
+            })
             .collect();
         score.shine.extend(second);
     }

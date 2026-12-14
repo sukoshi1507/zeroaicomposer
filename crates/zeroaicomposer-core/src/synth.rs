@@ -140,7 +140,9 @@ fn drums(mix: &mut Mix, score: &Score, timbre: Timbre, style: u8) {
         let at = mix.at(step as f32);
         match drum {
             Drum::Kick => colour::bass_drum(&mut mix.dry, at, style),
-            Drum::Snare => colour::back_beat(&mut mix.dry, at, style, 0.22 * soft, if timbre == Timbre::Fm { 0.5 } else { 0.25 }, &mut seed),
+            Drum::Snare => {
+                colour::back_beat(&mut mix.dry, at, style, 0.22 * soft, if timbre == Timbre::Fm { 0.5 } else { 0.25 }, &mut seed)
+            }
             Drum::Hat => colour::cymbal(&mut mix.dry, at, style, if step % 4 == 2 { 0.11 } else { 0.06 } * soft, &mut seed),
             Drum::Crash => hit(&mut mix.dry, at, 0.7, 0.16 * soft, true, 0.0, &mut seed),
         }
@@ -309,7 +311,16 @@ pub fn render(tune: &Tune, volume: u8) -> Vec<i16> {
     }
     // a tail for the echo of the last note
     let len = total + crate::sound::TAIL;
-    let mut mix = Mix { per, swing: tune.swing, total, dry: vec![0.0; len], lead: vec![0.0; len], keys: vec![0.0; len], pads: vec![0.0; len], sparks: vec![0.0; len] };
+    let mut mix = Mix {
+        per,
+        swing: tune.swing,
+        total,
+        dry: vec![0.0; len],
+        lead: vec![0.0; len],
+        keys: vec![0.0; len],
+        pads: vec![0.0; len],
+        sparks: vec![0.0; len],
+    };
     let mut score = arrange(tune);
     score.drums.retain(|d| ((tune.swung(d.0 as f32) * per) as usize) < total);
     // a console plays its own registers, without the effects of this app

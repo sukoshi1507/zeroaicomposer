@@ -9,8 +9,22 @@ const PER_QUARTER: u16 = 480;
 const PER_SIXTEENTH: u32 = PER_QUARTER as u32 / 4;
 /// General MIDI programs per style: melody, accompaniment, bass.
 const PROGRAMS: [[u8; 3]; 16] = [
-    [80, 81, 38], [22, 4, 32], [71, 6, 42], [73, 24, 32], [61, 81, 38], [112, 89, 39], [4, 89, 33], [11, 0, 32],
-    [81, 90, 38], [87, 81, 39], [22, 27, 33], [24, 24, 32], [7, 28, 36], [4, 4, 33], [29, 30, 34], [75, 25, 32],
+    [80, 81, 38],
+    [22, 4, 32],
+    [71, 6, 42],
+    [73, 24, 32],
+    [61, 81, 38],
+    [112, 89, 39],
+    [4, 89, 33],
+    [11, 0, 32],
+    [81, 90, 38],
+    [87, 81, 39],
+    [22, 27, 33],
+    [24, 24, 32],
+    [7, 28, 36],
+    [4, 4, 33],
+    [29, 30, 34],
+    [75, 25, 32],
 ];
 
 /// A variable-length quantity.
@@ -54,7 +68,8 @@ const MAGIC: &str = "ZeroAIComposer piece 1\n";
 
 /// The piece as lines of `name value`. Notes follow each other: `pitch:sixteenths`, `-` for a rest.
 fn describe(t: &Tune) -> String {
-    let notes: Vec<String> = t.notes.iter().map(|n| format!("{}:{}", n.midi.map_or_else(|| "-".into(), |m| m.to_string()), n.len)).collect();
+    let notes: Vec<String> =
+        t.notes.iter().map(|n| format!("{}:{}", n.midi.map_or_else(|| "-".into(), |m| m.to_string()), n.len)).collect();
     format!(
         "{MAGIC}title {}\nkey {}\nbpm {}\nstyle {}\nform {}\nband {}\nsound {}\nswing {}\nchords {}\nnotes {}\n",
         t.title.replace(char::is_control, " "),
@@ -243,7 +258,10 @@ mod tests {
                 let score = crate::arrange::arrange(&t);
                 let both = apart(score.sparks.iter().chain(&score.shine));
                 for (i, a) in both.iter().enumerate() {
-                    assert!(a.len > 0 && both[i + 1..].iter().all(|b| b.midi != a.midi || b.start >= a.start + a.len), "style {style} {a:?}");
+                    assert!(
+                        a.len > 0 && both[i + 1..].iter().all(|b| b.midi != a.midi || b.start >= a.start + a.len),
+                        "style {style} {a:?}"
+                    );
                 }
             }
         }
@@ -253,7 +271,10 @@ mod tests {
     fn a_piece_is_read_back_from_its_file() {
         for style in 0..16 {
             for form in FORMS {
-                let t = compose(&Settings { style, form, sound: TIMBRES[usize::from(style) % 7], ..Settings::default() }, 41 + u64::from(style));
+                let t = compose(
+                    &Settings { style, form, sound: TIMBRES[usize::from(style) % 7], ..Settings::default() },
+                    41 + u64::from(style),
+                );
                 assert_eq!(read(&write(&t, &arrange(&t))), Some(t));
             }
         }
@@ -275,7 +296,13 @@ mod tests {
 
     #[test]
     fn variable_length_quantities() {
-        for (v, want) in [(0u32, vec![0u8]), (127, vec![127]), (128, vec![0x81, 0]), (480, vec![0x83, 0x60]), (0x0fff_ffff, vec![0xff, 0xff, 0xff, 0x7f])] {
+        for (v, want) in [
+            (0u32, vec![0u8]),
+            (127, vec![127]),
+            (128, vec![0x81, 0]),
+            (480, vec![0x83, 0x60]),
+            (0x0fff_ffff, vec![0xff, 0xff, 0xff, 0x7f]),
+        ] {
             let mut o = Vec::new();
             vlq(&mut o, v);
             assert_eq!(o, want, "{v}");

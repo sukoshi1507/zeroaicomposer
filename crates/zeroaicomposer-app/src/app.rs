@@ -9,9 +9,9 @@ use zeroaicomposer_core::export::{self, FORMATS};
 use zeroaicomposer_core::input::Key;
 use zeroaicomposer_core::library::{self, Entry};
 use zeroaicomposer_core::music::{Tune, TIMBRES};
+use zeroaicomposer_core::scores;
 use zeroaicomposer_core::settings::{self, Settings, ROWS};
 use zeroaicomposer_core::song;
-use zeroaicomposer_core::scores;
 use zeroaicomposer_core::surf::{Level, Run, Theme, Track, LEVELS, THEMES};
 use zeroaicomposer_ui::demo::TIMELINE;
 use zeroaicomposer_ui::i18n::{tr, Lang, Str};
@@ -122,9 +122,17 @@ pub enum Audio<'a> {
     Silence,
     /// A melody: once, or again and again while `repeat`. A new `id` starts it from the top; the main loop answers
     /// with [`App::audio_started`].
-    Tune { id: u32, tune: &'a Tune, volume: u8, repeat: bool },
+    Tune {
+        id: u32,
+        tune: &'a Tune,
+        volume: u8,
+        repeat: bool,
+    },
     /// The tune of the demo, looping, from `offset` seconds.
-    Demo { jumps: u32, offset: f32 },
+    Demo {
+        jumps: u32,
+        offset: f32,
+    },
 }
 
 pub struct App {
@@ -190,7 +198,9 @@ impl App {
 
     fn phase(&self, p: &Playback, now: Instant) -> Phase {
         match p.step {
-            Step::Writing(since) => Phase::Writing { shown: ((now.duration_since(since).as_micros() / p.pen().as_micros().max(1)) as usize).min(p.tune.notes.len()) },
+            Step::Writing(since) => Phase::Writing {
+                shown: ((now.duration_since(since).as_micros() / p.pen().as_micros().max(1)) as usize).min(p.tune.notes.len()),
+            },
             Step::Preparing => Phase::Preparing,
             Step::Playing(since) => {
                 let secs = heard(since, now, if p.ride.is_some() { self.shift } else { 0 });
@@ -206,10 +216,26 @@ impl App {
             (None, Mode::Studio) => Screen::Studio { settings: &self.settings, row: self.row },
             (None, Mode::Player(p @ Playback { ride: Some(r), .. })) => {
                 let shift = self.shifted.filter(|at| now.duration_since(*at) < SHIFT_SHOWN).map(|_| self.shift);
-                Screen::Surf(Scene { title: &p.tune.title, track: &r.track, road: &r.road, run: &r.run, phase: self.phase(p, now), menu: r.menu, level: self.level, auto: self.world.is_none(), best: r.best, record: r.record, shift })
+                Screen::Surf(Scene {
+                    title: &p.tune.title,
+                    track: &r.track,
+                    road: &r.road,
+                    run: &r.run,
+                    phase: self.phase(p, now),
+                    menu: r.menu,
+                    level: self.level,
+                    auto: self.world.is_none(),
+                    best: r.best,
+                    record: r.record,
+                    shift,
+                })
             }
-            (None, Mode::Player(p)) => Screen::Player { tune: &p.tune, phase: self.phase(p, now), repeat: self.settings.repeat, menu: p.menu },
-            (None, Mode::Library) => Screen::Library { entries: &self.shelf.entries, selected: self.shelf.selected, confirm: self.shelf.confirm },
+            (None, Mode::Player(p)) => {
+                Screen::Player { tune: &p.tune, phase: self.phase(p, now), repeat: self.settings.repeat, menu: p.menu }
+            }
+            (None, Mode::Library) => {
+                Screen::Library { entries: &self.shelf.entries, selected: self.shelf.selected, confirm: self.shelf.confirm }
+            }
         };
         let banner = self.banner.as_ref().filter(|b| now.duration_since(b.2) < BANNER).map(|b| (b.0.as_str(), b.1));
         View { lang: self.lang, screen, banner }
@@ -217,10 +243,16 @@ impl App {
 
     pub fn audio(&self) -> Audio<'_> {
         if let Some(h) = &self.help {
-            return if self.muted { Audio::Silence } else { Audio::Demo { jumps: h.jumps, offset: h.offset.rem_euclid(TIMELINE.length()) } };
+            return if self.muted {
+                Audio::Silence
+            } else {
+                Audio::Demo { jumps: h.jumps, offset: h.offset.rem_euclid(TIMELINE.length()) }
+            };
         }
         match &self.mode {
-            Mode::Player(p) if matches!(p.step, Step::Preparing | Step::Playing(_)) && !p.ride.as_ref().is_some_and(|r| r.waiting.is_some()) => {
+            Mode::Player(p)
+                if matches!(p.step, Step::Preparing | Step::Playing(_)) && !p.ride.as_ref().is_some_and(|r| r.waiting.is_some()) =>
+            {
                 Audio::Tune { id: p.id, tune: &p.tune, volume: self.settings.volume, repeat: self.settings.repeat && p.ride.is_none() }
             }
             _ => Audio::Silence,
@@ -299,7 +331,9 @@ impl App {
                     if let Some(r) = &mut p.ride {
                         r.run.advance(&r.track, heard(since, now, self.shift));
                     }
-                    if (p.ride.is_some() || !self.settings.repeat) && now.duration_since(since).as_secs_f32() >= p.tune.seconds() + LATENCY + TAIL {
+                    if (p.ride.is_some() || !self.settings.repeat)
+                        && now.duration_since(since).as_secs_f32() >= p.tune.seconds() + LATENCY + TAIL
+                    {
                         p.step = Step::Done;
                         self.dirty = true;
                         ended = true;
@@ -372,7 +406,15 @@ impl App {
         self.store("settings", &s);
         let tune = song::compose(&self.settings, (self.random)());
         self.plays += 1;
-        self.mode = Mode::Player(Playback { tune, step: Step::Writing(now), id: self.plays, saved: None, from_library: false, menu: None, ride: None });
+        self.mode = Mode::Player(Playback {
+            tune,
+            step: Step::Writing(now),
+            id: self.plays,
+            saved: None,
+            from_library: false,
+            menu: None,
+            ride: None,
+        });
         self.banner = None;
         self.dirty = true;
     }
@@ -686,7 +728,15 @@ impl App {
             Key::Enter => {
                 if let Some(e) = self.shelf.entries.get(self.shelf.selected) {
                     self.plays += 1;
-                    self.mode = Mode::Player(Playback { tune: e.tune.clone(), step: Step::Preparing, id: self.plays, saved: Some(e.name.clone()), from_library: true, menu: None, ride: None });
+                    self.mode = Mode::Player(Playback {
+                        tune: e.tune.clone(),
+                        step: Step::Preparing,
+                        id: self.plays,
+                        saved: Some(e.name.clone()),
+                        from_library: true,
+                        menu: None,
+                        ride: None,
+                    });
                     self.banner = None;
                 }
             }

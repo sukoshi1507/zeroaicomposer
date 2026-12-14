@@ -35,7 +35,8 @@ fn main() -> std::io::Result<()> {
         Some("megadrive") => Timbre::MegaDrive,
         _ => Timbre::Fm,
     };
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "piece")).collect();
+    let mut files: Vec<PathBuf> =
+        std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "piece")).collect();
     files.sort();
     for path in files {
         let Some(mut tune) = read(&std::fs::read_to_string(&path)?) else {

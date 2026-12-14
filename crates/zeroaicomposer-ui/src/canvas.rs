@@ -149,7 +149,7 @@ mod tests {
         assert_eq!(c.get(10, 3), Some(0xFF0000)); // 7 px above the centre: on the border
         assert_eq!(c.get(0, 0), Some(0)); // outside
         assert_eq!(c.get(10, 2).map(|p| p >> 16 & 0xFF).map(|r| r > 0 && r < 255), Some(true)); // soft edge
-        // symmetric
+                                                                                                // symmetric
         assert_eq!(c.get(3, 10), c.get(17, 10));
         assert_eq!(c.get(10, 3), c.get(10, 17));
     }

@@ -47,7 +47,8 @@ fn find(w: usize, h: usize) -> Option<(String, usize)> {
 
 impl Framebuffer {
     pub fn open(w: usize, h: usize) -> Result<Self, String> {
-        let (path, stride) = crate::gh0st::screen(w, h).or_else(|| find(w, h)).ok_or_else(|| format!("no {w}x{h} 16 bpp framebuffer found"))?;
+        let (path, stride) =
+            crate::gh0st::screen(w, h).or_else(|| find(w, h)).ok_or_else(|| format!("no {w}x{h} 16 bpp framebuffer found"))?;
         let file = OpenOptions::new().write(true).open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
         Ok(Self { file, stride, width: w, previous: std::cell::RefCell::new(Vec::new()) })
     }
@@ -62,11 +63,7 @@ impl Framebuffer {
         let data = canvas.to_rgb565();
         let row = self.width * 2;
         let mut previous = self.previous.borrow_mut();
-        let runs = if previous.is_empty() {
-            vec![(0, data.len() / row - 1)]
-        } else {
-            changed_row_runs(&previous, &data, row)
-        };
+        let runs = if previous.is_empty() { vec![(0, data.len() / row - 1)] } else { changed_row_runs(&previous, &data, row) };
         for (y0, y1) in runs {
             let rows = &data[y0 * row..(y1 + 1) * row];
             if self.stride == row {

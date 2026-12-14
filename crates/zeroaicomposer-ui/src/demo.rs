@@ -120,7 +120,18 @@ fn live_roll(canvas: &mut Canvas, t: f32) {
         .filter(|n| (first..first + span).contains(&n.start))
         .map(|n| Note { midi: n.midi, start: (n.start - first) as f32, len: n.len as f32 })
         .collect();
-    let view = Tune { title: String::new(), key: None, bpm: tune::BPM as u16, notes, style: 0, form: Form::Short, band: false, timbre: Timbre::Bontempi, chords: Vec::new(), swing: 50 };
+    let view = Tune {
+        title: String::new(),
+        key: None,
+        bpm: tune::BPM as u16,
+        notes,
+        style: 0,
+        form: Form::Short,
+        band: false,
+        timbre: Timbre::Bontempi,
+        chords: Vec::new(),
+        swing: 50,
+    };
     let mut roll = Roll::fit(&view, 38, 35, 266, 61);
     let midis = || view.notes.iter().filter_map(|n| n.midi);
     roll.lo = midis().min().unwrap_or(69);
@@ -224,7 +235,15 @@ mod tests {
     fn every_line_fits_the_screen_and_every_scene_renders() {
         for lang in LANGS {
             let Ok(fonts) = Fonts::load(lang) else { return }; // skipped without Noto CJK
-            let texts = [(Str::HelpTagline, 10), (Str::HelpBrain, 9), (Str::HelpStudio, 10), (Str::HelpRoll, 9), (Str::HelpKeep, 10), (Str::HelpCredits, 10), (Str::HelpKeys, 9)];
+            let texts = [
+                (Str::HelpTagline, 10),
+                (Str::HelpBrain, 9),
+                (Str::HelpStudio, 10),
+                (Str::HelpRoll, 9),
+                (Str::HelpKeep, 10),
+                (Str::HelpCredits, 10),
+                (Str::HelpKeys, 9),
+            ];
             for (k, px) in texts {
                 for line in tr(lang, k).lines() {
                     assert!(fonts.width(line, px, false) <= SCREEN_W - 22, "{lang:?} {line}");

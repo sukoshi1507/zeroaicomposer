@@ -76,12 +76,7 @@ impl Fonts {
     /// Opens the fonts for `lang` (French and English use the Japanese face, whose Latin letters are the same).
     pub fn load(lang: Lang) -> Result<Self, String> {
         let face = lang.cjk_face();
-        Ok(Self {
-            regular: open_face(&REGULAR, face)?,
-            bold: open_face(&MEDIUM, face)?,
-            face,
-            cache: RefCell::new(HashMap::new()),
-        })
+        Ok(Self { regular: open_face(&REGULAR, face)?, bold: open_face(&MEDIUM, face)?, face, cache: RefCell::new(HashMap::new()) })
     }
 
     /// True when the loaded face is the right one for `lang` (no reload needed between fr, en and ja).

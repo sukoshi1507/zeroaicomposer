@@ -123,7 +123,7 @@ fn render() -> Vec<i16> {
         let breakdown = (16..22).contains(&bar);
         let full = !intro && !breakdown;
         let root = 33 + (chord.root + 3) % 12; // between A1 and G#2
-        // the three lowest notes of the chord
+                                               // the three lowest notes of the chord
         let mut tones = chord.tones().map(|pc| 57 + (pc + 3) % 12);
         let triad: [u8; 3] = std::array::from_fn(|_| tones.next().unwrap_or(57));
         if intro || breakdown || bar >= 28 {
@@ -134,7 +134,13 @@ fn render() -> Vec<i16> {
         for step in 0..BAR {
             let at = start + step * STEP;
             // "weights" rippling: an arpeggio climbing through the chord
-            let arp = if intro { bar >= 1 && step % 2 == 0 } else if breakdown { step % 3 == 0 } else { step % 4 != 0 };
+            let arp = if intro {
+                bar >= 1 && step % 2 == 0
+            } else if breakdown {
+                step % 3 == 0
+            } else {
+                step % 4 != 0
+            };
             if arp {
                 let i = (step + bar * 2) % 6;
                 let n = triad[i % 3] + 12 + if i >= 3 { 12 } else { 0 };

@@ -13,6 +13,8 @@ pub mod input;
 pub mod library;
 pub mod music;
 pub mod network;
+// written by training/export.py, and left as it writes it
+#[rustfmt::skip]
 mod network_data;
 pub mod scores;
 pub mod screenshot;

@@ -200,7 +200,14 @@ fn between(table: &[f32], i: f32) -> f32 {
 
 impl Track {
     /// A road from its intensity, sampled every [`STEP`] seconds: the louder, the faster.
-    pub fn new(theme: Theme, length: f32, energy: Vec<f32>, mut items: Vec<Item>, beats: Vec<(f32, Beat)>, stages: Vec<(f32, Stage)>) -> Track {
+    pub fn new(
+        theme: Theme,
+        length: f32,
+        energy: Vec<f32>,
+        mut items: Vec<Item>,
+        beats: Vec<(f32, Beat)>,
+        stages: Vec<(f32, Stage)>,
+    ) -> Track {
         let energy = if energy.is_empty() { vec![0.5] } else { energy };
         let mut far = vec![0.0];
         for &e in &energy {
@@ -328,7 +335,8 @@ impl Track {
         let flat = |t: f32| loud[((t.max(0.0) / bar_secs) as usize).min(bars - 1)];
         let samples = (length / STEP).ceil() as usize + 1;
         // smoothed over a bar, so that the road bends rather than breaks
-        let energy = (0..samples).map(|i| (-5..=5).map(|k| flat(i as f32 * STEP + k as f32 * bar_secs / 10.0)).sum::<f32>() / 11.0).collect();
+        let energy =
+            (0..samples).map(|i| (-5..=5).map(|k| flat(i as f32 * STEP + k as f32 * bar_secs / 10.0)).sum::<f32>() / 11.0).collect();
 
         // the strongest notes first: on the bar, on the beat, long; each keeps the others at a distance
         let mut ranked: Vec<(u32, f32, u8, f32)> = score
@@ -393,7 +401,8 @@ impl Track {
                     let from = i.checked_sub(1).map_or(at - 0.25, |j| (at - 0.25).max(notes[j].at + 0.02));
                     let to = from + FLIGHT;
                     let over = notes[i..].iter().take_while(|n| n.at < to).count();
-                    let clear = ravines.last().is_none_or(|r| from - r.0 >= RAVINES_APART) && finals.iter().all(|f| (from - f).abs() >= RAVINES_APART);
+                    let clear = ravines.last().is_none_or(|r| from - r.0 >= RAVINES_APART)
+                        && finals.iter().all(|f| (from - f).abs() >= RAVINES_APART);
                     if over >= 2 && clear && to < length - 1.0 {
                         notes[i..i + over].iter_mut().for_each(|n| n.mark = Mark::Air);
                         ravines.push((from, to));
@@ -457,7 +466,10 @@ impl Track {
         };
         // without drums the bars still go by
         if beats.is_empty() {
-            beats = (0..score.steps).step_by(4).map(|s| (secs(s as f32), if (s as usize).is_multiple_of(BAR) { Beat::Strong } else { Beat::Soft })).collect();
+            beats = (0..score.steps)
+                .step_by(4)
+                .map(|s| (secs(s as f32), if (s as usize).is_multiple_of(BAR) { Beat::Strong } else { Beat::Soft }))
+                .collect();
         }
         beats.sort_by(|a, b| a.0.total_cmp(&b.0));
 
@@ -511,7 +523,31 @@ const FINE: u32 = 50;
 
 impl Run {
     pub fn new(track: &Track) -> Run {
-        Run { lane: 1, from: 1.0, speed: 0.0, moved: -1.0, next: 0, touched: vec![false; track.items.len()], score: 0, chain: 0, best_chain: 0, picked: 0, crashes: 0, picked_at: None, crashed_at: None, boosted_at: None, holding: None, ribbons: 0, ribbon_at: None, gates: 0, flown: 0, rolls: 0, whole: false, streak: 0, rolled_at: None }
+        Run {
+            lane: 1,
+            from: 1.0,
+            speed: 0.0,
+            moved: -1.0,
+            next: 0,
+            touched: vec![false; track.items.len()],
+            score: 0,
+            chain: 0,
+            best_chain: 0,
+            picked: 0,
+            crashes: 0,
+            picked_at: None,
+            crashed_at: None,
+            boosted_at: None,
+            holding: None,
+            ribbons: 0,
+            ribbon_at: None,
+            gates: 0,
+            flown: 0,
+            rolls: 0,
+            whole: false,
+            streak: 0,
+            rolled_at: None,
+        }
     }
 
     /// Where the ship is seen across the lanes (0 = left) and how fast it crosses them, at `secs`. The game counts it in
@@ -677,7 +713,11 @@ mod tests {
                 let run = perfect(&track);
                 assert_eq!((run.picked as usize, run.crashes, run.share(&track)), (track.notes(), 0, 100), "style {style} {form:?}");
                 assert_eq!(run.best_chain as usize, track.notes());
-                assert_eq!((run.gates as usize, run.flown as usize, run.rolls as usize, run.ribbons as usize), (track.gates(), track.flying(), track.series(), track.ribbons()), "style {style} {form:?}");
+                assert_eq!(
+                    (run.gates as usize, run.flown as usize, run.rolls as usize, run.ribbons as usize),
+                    (track.gates(), track.flying(), track.series(), track.ribbons()),
+                    "style {style} {form:?}"
+                );
                 blocks += track.items.len() - track.notes();
             }
         }
@@ -690,7 +730,13 @@ mod tests {
         let [easy, normal, expert] = LEVELS.map(|l| Track::from_tune(&tune, l));
         let blocks = |t: &Track| t.items.len() - t.notes();
         assert!(easy.notes() < normal.notes() && normal.notes() < expert.notes());
-        assert!(blocks(&easy) < blocks(&normal) && blocks(&normal) < blocks(&expert), "{} {} {}", blocks(&easy), blocks(&normal), blocks(&expert));
+        assert!(
+            blocks(&easy) < blocks(&normal) && blocks(&normal) < blocks(&expert),
+            "{} {} {}",
+            blocks(&easy),
+            blocks(&normal),
+            blocks(&expert)
+        );
         for (track, level) in [(&easy, Level::Easy), (&expert, Level::Expert)] {
             let notes: Vec<f32> = track.items.iter().filter(|i| i.thing == Thing::Note).map(|i| i.at).collect();
             assert!(notes.windows(2).all(|w| w[1] - w[0] >= level.gap() - 1e-3));
@@ -725,7 +771,14 @@ mod tests {
     #[test]
     fn a_late_move_still_counts_and_a_block_costs() {
         let note = |at, lane| Item { at, lane, thing: Thing::Note, hold: 0.0, mark: Mark::Plain };
-        let track = Track::new(Theme::City, 5.0, vec![0.5; 50], vec![note(1.0, 1), note(2.0, 2), note(3.0, 0), Item { at: 3.0, lane: 2, thing: Thing::Block, hold: 0.0, mark: Mark::Plain }], vec![], vec![]);
+        let track = Track::new(
+            Theme::City,
+            5.0,
+            vec![0.5; 50],
+            vec![note(1.0, 1), note(2.0, 2), note(3.0, 0), Item { at: 3.0, lane: 2, thing: Thing::Block, hold: 0.0, mark: Mark::Plain }],
+            vec![],
+            vec![],
+        );
         let mut run = Run::new(&track);
         run.advance(&track, 1.02);
         assert_eq!((run.picked, run.score), (1, 10));
@@ -741,7 +794,8 @@ mod tests {
     #[test]
     fn a_ribbon_pays_while_it_is_held_and_leaving_it_loses_the_rest() {
         let ribbon = |at, hold| Item { at, lane: 1, thing: Thing::Note, hold, mark: Mark::Plain };
-        let track = Track::new(Theme::Ocean, 9.0, vec![0.5; 90], vec![ribbon(1.0, 1.0), ribbon(3.0, 1.0), ribbon(5.0, 1.0)], vec![], vec![]);
+        let track =
+            Track::new(Theme::Ocean, 9.0, vec![0.5; 90], vec![ribbon(1.0, 1.0), ribbon(3.0, 1.0), ribbon(5.0, 1.0)], vec![], vec![]);
         let mut run = Run::new(&track);
         for f in 0..=60 {
             run.advance(&track, f as f32 / 30.0);
@@ -775,7 +829,11 @@ mod tests {
             let notes: Vec<&Item> = track.items.iter().filter(|i| i.thing == Thing::Note).collect();
             assert!(notes.windows(2).all(|w| w[0].hold == 0.0 || w[1].at - end(w[0]) >= MOVE - 1e-3));
             let order: Vec<Stage> = track.stages.iter().map(|s| s.1).collect();
-            assert_eq!(order, [Stage::Open, Stage::Cruise, Stage::Lift, Stage::Tunnel, Stage::Climb, Stage::Final, Stage::Finish], "style {style}");
+            assert_eq!(
+                order,
+                [Stage::Open, Stage::Cruise, Stage::Lift, Stage::Tunnel, Stage::Climb, Stage::Final, Stage::Finish],
+                "style {style}"
+            );
             assert_eq!(track.stage(0.0).0, Stage::Open);
             assert_eq!(track.stage(track.length + 1.0).0, Stage::Finish);
         }
@@ -835,7 +893,17 @@ mod tests {
     fn gates_ravines_and_rings_pay_or_cost() {
         let note = |at, mark| Item { at, lane: 1, thing: Thing::Note, hold: 0.0, mark };
         let ring = |at, k| note(at, Mark::Ring { first: k == 0, last: k == 1 });
-        let items = vec![note(1.0, Mark::Gate), note(2.0, Mark::Air), ring(3.0, 0), ring(4.0, 1), ring(5.0, 0), ring(6.0, 1), ring(7.0, 0), ring(8.0, 1), note(9.0, Mark::Gate)];
+        let items = vec![
+            note(1.0, Mark::Gate),
+            note(2.0, Mark::Air),
+            ring(3.0, 0),
+            ring(4.0, 1),
+            ring(5.0, 0),
+            ring(6.0, 1),
+            ring(7.0, 0),
+            ring(8.0, 1),
+            note(9.0, Mark::Gate),
+        ];
         let track = Track::new(Theme::City, 10.0, vec![0.5; 100], items, vec![], vec![]);
         let mut run = Run::new(&track);
         run.advance(&track, 1.0);

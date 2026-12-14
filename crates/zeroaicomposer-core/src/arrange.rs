@@ -3,8 +3,8 @@
 //! [`crate::conductor`] through the sections. The result is four one-note-at-a-time parts, which every sound engine and every export (console chips included) shares.
 
 use crate::conductor;
-use crate::music::BAR;
 use crate::music::Tune;
+use crate::music::BAR;
 use crate::song::{section_at, Section};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +35,8 @@ pub enum Kind {
     Suspended,
 }
 
-pub const KINDS: [Kind; 7] = [Kind::Major, Kind::Minor, Kind::Seventh, Kind::MajorSeventh, Kind::MinorSeventh, Kind::Diminished, Kind::Suspended];
+pub const KINDS: [Kind; 7] =
+    [Kind::Major, Kind::Minor, Kind::Seventh, Kind::MajorSeventh, Kind::MinorSeventh, Kind::Diminished, Kind::Suspended];
 
 impl Kind {
     /// Semitones above the root.
@@ -76,7 +77,8 @@ impl Chord {
 }
 
 /// The triads preferred in a key, as (semitones from the tonic, minor), best first.
-const HOME: [(u8, bool); 10] = [(0, true), (3, false), (5, true), (7, true), (8, false), (10, false), (0, false), (5, false), (7, false), (1, false)];
+const HOME: [(u8, bool); 10] =
+    [(0, true), (3, false), (5, true), (7, true), (8, false), (10, false), (0, false), (5, false), (7, false), (1, false)];
 
 fn home(tonic: u8, i: usize) -> Chord {
     Chord::triad((tonic + HOME[i].0) % 12, HOME[i].1)
@@ -90,7 +92,11 @@ pub fn chord_under(notes: &[Event], tonic: u8) -> Chord {
             .iter()
             .map(|n| {
                 let weight = n.len as f32 * if n.start % 4 == 0 { 2.0 } else { 1.0 };
-                if c.holds(n.midi) { weight } else { -0.6 * weight }
+                if c.holds(n.midi) {
+                    weight
+                } else {
+                    -0.6 * weight
+                }
             })
             .sum();
         let favour = (0..HOME.len()).position(|i| home(tonic, i) == *c).map_or(0.0, |i| 3.0 - i as f32 * 0.1);
@@ -148,7 +154,20 @@ static GROOVES: [Groove; 16] = [
     // Chiptune: driving octaves and a skipping arpeggio
     Groove {
         bass: &[(0, 2, 0), (2, 2, 0), (6, 2, 12), (8, 2, 0), (10, 2, 5), (14, 2, 12)],
-        comp: &[(1, 1, 0), (2, 1, 1), (3, 1, 2), (5, 1, 3), (6, 1, 4), (7, 1, 5), (9, 1, 0), (10, 1, 1), (11, 1, 2), (13, 1, 3), (14, 1, 4), (15, 1, 5)],
+        comp: &[
+            (1, 1, 0),
+            (2, 1, 1),
+            (3, 1, 2),
+            (5, 1, 3),
+            (6, 1, 4),
+            (7, 1, 5),
+            (9, 1, 0),
+            (10, 1, 1),
+            (11, 1, 2),
+            (13, 1, 3),
+            (14, 1, 4),
+            (15, 1, 5),
+        ],
         kick: &[0, 4, 8, 12],
         snare: &[4, 12],
         hat: EVEN,
@@ -180,7 +199,20 @@ static GROOVES: [Groove; 16] = [
     // Game: marching octaves and rising arpeggios
     Groove {
         bass: &[(0, 2, 0), (2, 2, 12), (4, 2, 0), (6, 2, 12), (8, 2, 0), (10, 2, 12), (12, 2, 0), (14, 2, 12)],
-        comp: &[(0, 1, 0), (1, 1, 1), (2, 1, 2), (3, 1, 3), (4, 1, 4), (5, 1, 5), (8, 1, 0), (9, 1, 1), (10, 1, 2), (11, 1, 3), (12, 1, 4), (13, 1, 5)],
+        comp: &[
+            (0, 1, 0),
+            (1, 1, 1),
+            (2, 1, 2),
+            (3, 1, 3),
+            (4, 1, 4),
+            (5, 1, 5),
+            (8, 1, 0),
+            (9, 1, 1),
+            (10, 1, 2),
+            (11, 1, 3),
+            (12, 1, 4),
+            (13, 1, 5),
+        ],
         kick: &[0, 4, 8, 12],
         snare: &[4, 12],
         hat: &[2, 6, 10, 14],
@@ -212,7 +244,24 @@ static GROOVES: [Groove; 16] = [
     // Synthwave: pumping eighths under a rolling arpeggio
     Groove {
         bass: &[(0, 2, 0), (2, 2, 0), (4, 2, 0), (6, 2, 0), (8, 2, 0), (10, 2, 0), (12, 2, 0), (14, 2, 12)],
-        comp: &[(0, 1, 0), (1, 1, 2), (2, 1, 3), (3, 1, 2), (4, 1, 4), (5, 1, 2), (6, 1, 3), (7, 1, 2), (8, 1, 0), (9, 1, 2), (10, 1, 3), (11, 1, 2), (12, 1, 4), (13, 1, 2), (14, 1, 3), (15, 1, 2)],
+        comp: &[
+            (0, 1, 0),
+            (1, 1, 2),
+            (2, 1, 3),
+            (3, 1, 2),
+            (4, 1, 4),
+            (5, 1, 2),
+            (6, 1, 3),
+            (7, 1, 2),
+            (8, 1, 0),
+            (9, 1, 2),
+            (10, 1, 3),
+            (11, 1, 2),
+            (12, 1, 4),
+            (13, 1, 2),
+            (14, 1, 3),
+            (15, 1, 2),
+        ],
         kick: &[0, 8],
         snare: &[4, 12],
         hat: EVEN,
@@ -335,7 +384,18 @@ fn chords(tune: &Tune, lead: &[Event], bars: usize, tonic: u8) -> Vec<Chord> {
 pub fn arrange(tune: &Tune) -> Score {
     let steps = tune.length().ceil() as u32;
     let lead = lead(tune);
-    let mut score = Score { steps, lead, chords: Vec::new(), comp: Vec::new(), bass: Vec::new(), drums: Vec::new(), pads: Vec::new(), sparks: Vec::new(), shine: Vec::new(), risers: Vec::new() };
+    let mut score = Score {
+        steps,
+        lead,
+        chords: Vec::new(),
+        comp: Vec::new(),
+        bass: Vec::new(),
+        drums: Vec::new(),
+        pads: Vec::new(),
+        sparks: Vec::new(),
+        shine: Vec::new(),
+        risers: Vec::new(),
+    };
     if !tune.band || steps == 0 {
         return score;
     }
@@ -380,7 +440,6 @@ pub fn arrange(tune: &Tune) -> Score {
     }
     score
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -460,7 +519,8 @@ mod tests {
     fn the_arpeggio_ripples_and_the_second_voice_joins_only_where_the_style_wants_them() {
         for style in 0..16 {
             let (_, s) = score(style, 2, 12);
-            let within = |part: &[Event], bars: std::ops::Range<u32>| part.iter().filter(|e| bars.contains(&(e.start / BAR as u32))).count();
+            let within =
+                |part: &[Event], bars: std::ops::Range<u32>| part.iter().filter(|e| bars.contains(&(e.start / BAR as u32))).count();
             let rippling = matches!(style, 0 | 2 | 3 | 4 | 8 | 9 | 13 | 15);
             assert_eq!(within(&s.sparks, 20..24) > 0, rippling, "style {style}: in the bridge");
             assert_eq!(within(&s.sparks, 28..36) > 0, rippling, "style {style}: in the last theme");

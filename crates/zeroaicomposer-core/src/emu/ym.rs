@@ -40,8 +40,20 @@ struct Operator {
     phase: u32,
 }
 
-const OFF: Operator =
-    Operator { multiple: 0, detune: 0, level: 127, scale: 0, attack: 0, decay: 0, second: 0, sustain: 0, release: 15, stage: Stage::Release, attenuation: 1023, phase: 0 };
+const OFF: Operator = Operator {
+    multiple: 0,
+    detune: 0,
+    level: 127,
+    scale: 0,
+    attack: 0,
+    decay: 0,
+    second: 0,
+    sustain: 0,
+    release: 15,
+    stage: Stage::Release,
+    attenuation: 1023,
+    phase: 0,
+};
 
 #[derive(Clone, Copy)]
 struct Channel {
@@ -91,7 +103,8 @@ impl Operator {
             return;
         }
         // eight updates share out the fraction of the rate
-        const PATTERN: [[u16; 8]; 4] = [[0, 1, 0, 1, 0, 1, 0, 1], [0, 1, 0, 1, 1, 1, 0, 1], [0, 1, 1, 1, 0, 1, 1, 1], [0, 1, 1, 1, 1, 1, 1, 1]];
+        const PATTERN: [[u16; 8]; 4] =
+            [[0, 1, 0, 1, 0, 1, 0, 1], [0, 1, 0, 1, 1, 1, 0, 1], [0, 1, 1, 1, 0, 1, 1, 1], [0, 1, 1, 1, 1, 1, 1, 1]];
         let turn = (clock >> shift) as usize & 7;
         let bit = PATTERN[usize::from(rate & 3)][turn];
         let add = if rate < 48 {

@@ -28,7 +28,22 @@ pub struct Note {
 pub const STRAIGHT: u8 = 50;
 /// The styles of the network.
 pub const ALL_STYLE_NAMES: [&str; 16] = [
-    "Chiptune", "Blues", "Classical", "Folk", "Game", "Phonk", "Hip-Hop", "Jazz", "Synthwave", "Techno", "Reggae", "Bossa", "Funk", "Lo-fi", "Rock", "Celtic",
+    "Chiptune",
+    "Blues",
+    "Classical",
+    "Folk",
+    "Game",
+    "Phonk",
+    "Hip-Hop",
+    "Jazz",
+    "Synthwave",
+    "Techno",
+    "Reggae",
+    "Bossa",
+    "Funk",
+    "Lo-fi",
+    "Rock",
+    "Celtic",
 ];
 
 /// Bends the position `at` (in sixteenths) so that the middle of each beat falls `share` percent into it.
@@ -40,10 +55,18 @@ pub fn swung(at: f32, share: u8) -> f32 {
     let share = f32::from(share) / 100.0;
     // the two halves of the beat are stretched and squeezed; the opposite share undoes it
     let bent = if share >= 0.5 {
-        if f < 0.5 { f * share * 2.0 } else { share + (f - 0.5) * (1.0 - share) * 2.0 }
+        if f < 0.5 {
+            f * share * 2.0
+        } else {
+            share + (f - 0.5) * (1.0 - share) * 2.0
+        }
     } else {
         let long = 1.0 - share;
-        if f < long { f * 0.5 / long } else { 0.5 + (f - long) * 0.5 / (1.0 - long) }
+        if f < long {
+            f * 0.5 / long
+        } else {
+            0.5 + (f - long) * 0.5 / (1.0 - long)
+        }
     };
     (beat + bent) * 4.0
 }
@@ -263,7 +286,18 @@ mod tests {
     }
 
     fn plain(title: &str, notes: Vec<Note>) -> Tune {
-        Tune { title: title.into(), key: Some(0), bpm: 150, notes, style: 1, form: Form::Short, band: false, timbre: Timbre::Bontempi, chords: Vec::new(), swing: STRAIGHT }
+        Tune {
+            title: title.into(),
+            key: Some(0),
+            bpm: 150,
+            notes,
+            style: 1,
+            form: Form::Short,
+            band: false,
+            timbre: Timbre::Bontempi,
+            chords: Vec::new(),
+            swing: STRAIGHT,
+        }
     }
 
     #[test]
@@ -273,7 +307,8 @@ mod tests {
 
     #[test]
     fn hand_written_files_are_read_and_bad_ones_refused() {
-        let t = read_fmf("Filetype: Flipper Music Format\nVersion: 0\nBPM: 100\nDuration: 8\nOctave: 4\nNotes: C, 4A#5., P, 32g\n", "song").unwrap();
+        let t = read_fmf("Filetype: Flipper Music Format\nVersion: 0\nBPM: 100\nDuration: 8\nOctave: 4\nNotes: C, 4A#5., P, 32g\n", "song")
+            .unwrap();
         assert_eq!((t.title.as_str(), t.key, t.bpm), ("song", None, 100));
         let got: Vec<(Option<u8>, f32)> = t.notes.iter().map(|n| (n.midi, n.len)).collect();
         assert_eq!(got, [(Some(60), 2.0), (Some(82), 6.0), (None, 2.0), (Some(67), 0.5)]);

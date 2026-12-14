@@ -58,12 +58,7 @@ fn load(path: &Path) -> Option<Entry> {
 /// The readable melodies of `dir`, newest name first.
 pub fn list(dir: &Path) -> Vec<Entry> {
     let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
-    let mut out: Vec<Entry> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| is(p, "mid") || is(p, "fmf"))
-        .filter_map(|p| load(&p))
-        .collect();
+    let mut out: Vec<Entry> = rd.flatten().map(|e| e.path()).filter(|p| is(p, "mid") || is(p, "fmf")).filter_map(|p| load(&p)).collect();
     out.sort_by(|a, b| b.name.cmp(&a.name));
     out
 }
@@ -83,9 +78,8 @@ pub fn save(dir: &Path, tune: &Tune, volume: u8) -> io::Result<String> {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         };
-        let written = file
-            .write_all(&midi::write(tune, &arrange(tune)))
-            .and_then(|()| fs::write(&wav, sound::wav(&sound::made(tune, volume))));
+        let written =
+            file.write_all(&midi::write(tune, &arrange(tune))).and_then(|()| fs::write(&wav, sound::wav(&sound::made(tune, volume))));
         if let Err(e) = written {
             // a full disk: leave no half melody behind
             let _ = fs::remove_file(&mid);

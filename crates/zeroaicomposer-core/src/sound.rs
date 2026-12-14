@@ -120,7 +120,18 @@ mod tests {
     fn tune() -> Tune {
         let n = |midi, start| Note { midi, start, len: 4.0 };
         let notes = vec![n(Some(72), 0.0), n(None, 4.0), n(Some(79), 8.0)];
-        Tune { title: "t".into(), key: None, bpm: 150, notes, style: 0, form: Form::Short, band: false, timbre: Timbre::Bontempi, chords: Vec::new(), swing: 50 }
+        Tune {
+            title: "t".into(),
+            key: None,
+            bpm: 150,
+            notes,
+            style: 0,
+            form: Form::Short,
+            band: false,
+            timbre: Timbre::Bontempi,
+            chords: Vec::new(),
+            swing: 50,
+        }
     }
 
     #[test]

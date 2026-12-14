@@ -15,8 +15,8 @@ use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use zeroaicomposer_core::music::FORMS;
 use zeroaicomposer_core::input::{Key, KeyRouter, Keypad, Routed};
+use zeroaicomposer_core::music::FORMS;
 use zeroaicomposer_core::surf::{Level, Run, Track};
 use zeroaicomposer_core::{library, screenshot, settings, song, sound};
 use zeroaicomposer_ui::scenery::Theme;
@@ -127,7 +127,19 @@ fn bench(fonts: &Fonts) {
         for f in 0..100 {
             let secs = track.length * f as f32 / 100.0;
             run.advance(&track, secs);
-            let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase: screens::Phase::Playing { secs }, menu: false, level: Level::Expert, auto: true, best: None, record: false, shift: None };
+            let scene = Scene {
+                title: &tune.title,
+                track: &track,
+                road: &road,
+                run: &run,
+                phase: screens::Phase::Playing { secs },
+                menu: false,
+                level: Level::Expert,
+                auto: true,
+                best: None,
+                record: false,
+                shift: None,
+            };
             screens::render(&mut canvas, fonts, &screens::View { lang: Lang::En, screen: screens::Screen::Surf(scene), banner: None });
             std::hint::black_box(canvas.to_rgb565());
         }

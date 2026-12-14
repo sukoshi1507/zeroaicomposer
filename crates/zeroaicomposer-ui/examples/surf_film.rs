@@ -42,11 +42,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let phase = if secs < track.length + 0.3 { Phase::Playing { secs } } else { Phase::Done };
-        let scene = Scene { title: &tune.title, track: &track, road: &road, run: &run, phase, menu: false, level: Level::Normal, auto: true, best: None, record: false, shift: None };
+        let scene = Scene {
+            title: &tune.title,
+            track: &track,
+            road: &road,
+            run: &run,
+            phase,
+            menu: false,
+            level: Level::Normal,
+            auto: true,
+            best: None,
+            record: false,
+            shift: None,
+        };
         render(&mut canvas, &fonts, &View { lang: Lang::Fr, screen: Screen::Surf(scene), banner: None });
         out.write_all(&canvas.to_rgba())?;
     }
-    eprintln!("{} {} s, {} / {} notes; ribbons {}/{}, gates {}/{}, in flight {}/{}, corkscrews {}/{}", tune.title, tune.seconds().round(), run.picked, track.notes(), run.ribbons, track.ribbons(), run.gates, track.gates(), run.flown, track.flying(), run.rolls, track.series());
+    eprintln!(
+        "{} {} s, {} / {} notes; ribbons {}/{}, gates {}/{}, in flight {}/{}, corkscrews {}/{}",
+        tune.title,
+        tune.seconds().round(),
+        run.picked,
+        track.notes(),
+        run.ribbons,
+        track.ribbons(),
+        run.gates,
+        track.gates(),
+        run.flown,
+        track.flying(),
+        run.rolls,
+        track.series()
+    );
     for i in track.items.iter().filter(|i| i.mark != Mark::Plain) {
         eprint!("{:.2} ", i.at);
     }

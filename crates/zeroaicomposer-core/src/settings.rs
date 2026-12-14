@@ -26,8 +26,7 @@ pub enum Row {
     Volume,
 }
 
-pub const ROWS: [Row; 9] =
-    [Row::Style, Row::Length, Row::Band, Row::Sound, Row::Key, Row::Boldness, Row::Second, Row::Share, Row::Volume];
+pub const ROWS: [Row; 9] = [Row::Style, Row::Length, Row::Band, Row::Sound, Row::Key, Row::Boldness, Row::Second, Row::Share, Row::Volume];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
@@ -50,7 +49,18 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { style: 0, second: None, share: 30, boldness: 2, key: None, volume: 3, form: Form::Medium, band: true, sound: Timbre::Fm, repeat: false }
+        Self {
+            style: 0,
+            second: None,
+            share: 30,
+            boldness: 2,
+            key: None,
+            volume: 3,
+            form: Form::Medium,
+            band: true,
+            sound: Timbre::Fm,
+            repeat: false,
+        }
     }
 }
 
@@ -194,7 +204,18 @@ mod tests {
 
     #[test]
     fn kept_and_read_back_and_nonsense_is_ignored() {
-        let s = Settings { style: 5, second: Some(12), share: 70, boldness: 4, key: Some(11), volume: 1, form: Form::Long, band: false, sound: Timbre::Nes, repeat: true };
+        let s = Settings {
+            style: 5,
+            second: Some(12),
+            share: 70,
+            boldness: 4,
+            key: Some(11),
+            volume: 1,
+            form: Form::Long,
+            band: false,
+            sound: Timbre::Nes,
+            repeat: true,
+        };
         assert_eq!(Settings::parse(&s.serialise()), s);
         assert_eq!(Settings::parse(&Settings::default().serialise()), Settings::default());
         for nonsense in ["", "style", "style 99\nshare 5\nboldness 9\nkey 12\nvolume 0\nlength 7\nsound 7", "1 2 3 4", "second 0"] {

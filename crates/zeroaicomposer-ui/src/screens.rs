@@ -20,22 +20,40 @@ pub const LIST_ROWS: usize = 5;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
     /// The notes appear one by one.
-    Writing { shown: usize },
+    Writing {
+        shown: usize,
+    },
     /// The sound is being made.
     Preparing,
     /// Seconds into the melody.
-    Playing { secs: f32 },
+    Playing {
+        secs: f32,
+    },
     Done,
 }
 
 pub enum Screen<'a> {
-    Studio { settings: &'a Settings, row: usize },
+    Studio {
+        settings: &'a Settings,
+        row: usize,
+    },
     /// `menu`: the line of the export menu, when it is open.
-    Player { tune: &'a Tune, phase: Phase, repeat: bool, menu: Option<usize> },
-    Library { entries: &'a [Entry], selected: usize, confirm: bool },
+    Player {
+        tune: &'a Tune,
+        phase: Phase,
+        repeat: bool,
+        menu: Option<usize>,
+    },
+    Library {
+        entries: &'a [Entry],
+        selected: usize,
+        confirm: bool,
+    },
     Surf(crate::surf::Scene<'a>),
     /// Seconds since the start of the demo. It covers everything.
-    Help { t: f32 },
+    Help {
+        t: f32,
+    },
 }
 
 pub struct View<'a> {
@@ -77,9 +95,17 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
 pub fn hints(lang: Lang, screen: &Screen) -> Vec<(&'static str, &'static str)> {
     let s = |k| tr(lang, k);
     match screen {
-        Screen::Studio { .. } => vec![("Ent", s(Str::KeyCompose)), ("L", s(Str::KeyLibrary)), ("H", s(Str::KeyHelp)), ("Esc", s(Str::KeyQuit))],
+        Screen::Studio { .. } => {
+            vec![("Ent", s(Str::KeyCompose)), ("L", s(Str::KeyLibrary)), ("H", s(Str::KeyHelp)), ("Esc", s(Str::KeyQuit))]
+        }
         Screen::Player { menu: Some(_), .. } => vec![("Ent", s(Str::KeyExport)), ("Esc", s(Str::KeyBack))],
-        Screen::Player { .. } => vec![("Ent", s(Str::KeyNew)), ("S", s(Str::KeySave)), ("E", s(Str::KeyExport)), ("G", s(Str::KeySurf)), ("Esc", s(Str::KeyBack))],
+        Screen::Player { .. } => vec![
+            ("Ent", s(Str::KeyNew)),
+            ("S", s(Str::KeySave)),
+            ("E", s(Str::KeyExport)),
+            ("G", s(Str::KeySurf)),
+            ("Esc", s(Str::KeyBack)),
+        ],
         Screen::Library { confirm: true, .. } => vec![("Ent", s(Str::KeyYes)), ("Esc", s(Str::KeyNo))],
         Screen::Library { entries: [], .. } => vec![("Esc", s(Str::KeyBack))],
         Screen::Library { .. } => vec![("Ent", s(Str::KeyPlay)), ("D", s(Str::KeyDelete)), ("Esc", s(Str::KeyBack))],
@@ -126,7 +152,10 @@ fn studio(p: &mut Painter, v: &View, s: &Settings, row: usize) {
         };
         match what {
             Row::Style => word(p, style_name(l, s.style)),
-            Row::Length => word(p, tr(l, [Str::LengthShort, Str::LengthMedium, Str::LengthLong, Str::LengthVeryLong, Str::LengthEpic][s.form as usize])),
+            Row::Length => word(
+                p,
+                tr(l, [Str::LengthShort, Str::LengthMedium, Str::LengthLong, Str::LengthVeryLong, Str::LengthEpic][s.form as usize]),
+            ),
             Row::Band => word(p, tr(l, if s.band { Str::Band } else { Str::Solo })),
             Row::Sound => word(p, sound_name(s.sound)),
             Row::Key => word(p, s.key.map_or(tr(l, Str::Random), |k| NOTE_NAMES[usize::from(k % 12)])),
@@ -177,7 +206,10 @@ fn plan(p: &mut Painter, l: Lang, tune: &Tune, at: Option<f32>, y: i32) {
     let parts: Vec<(&str, f32)> = if tune.form == Form::Short {
         vec![("A", (tune.length() / bar).max(1.0))]
     } else {
-        sections(tune.form).iter().map(|&(s, bars)| (if s == Section::Ending { tr(l, Str::SectionEnd) } else { s.label() }, bars as f32)).collect()
+        sections(tune.form)
+            .iter()
+            .map(|&(s, bars)| (if s == Section::Ending { tr(l, Str::SectionEnd) } else { s.label() }, bars as f32))
+            .collect()
     };
     // with many sections, the intro and the last bar get a box as wide as the others, or their names would not fit
     let many = parts.len() > 6;
@@ -324,12 +356,15 @@ impl Roll {
 
 fn player(p: &mut Painter, v: &View, tune: &Tune, phase: Phase, repeat: bool) {
     let l = v.lang;
-    let state = tr(l, match phase {
-        Phase::Writing { .. } => Str::Composing,
-        Phase::Preparing => Str::Preparing,
-        Phase::Playing { .. } => Str::Playing,
-        Phase::Done => Str::Done,
-    });
+    let state = tr(
+        l,
+        match phase {
+            Phase::Writing { .. } => Str::Composing,
+            Phase::Preparing => Str::Preparing,
+            Phase::Playing { .. } => Str::Playing,
+            Phase::Done => Str::Done,
+        },
+    );
     let key = tune.key.map_or(String::new(), |k| format!("{}  ", NOTE_NAMES[usize::from(k % 12)]));
     p.bar(&tune.title, &format!("{key}{} BPM", tune.bpm), state, true);
 
@@ -438,7 +473,10 @@ mod tests {
 
     #[test]
     fn the_list_follows_the_selection() {
-        assert_eq!((first_visible(0, 9, 5), first_visible(4, 9, 5), first_visible(5, 9, 5), first_visible(8, 9, 5), first_visible(1, 2, 5)), (0, 0, 1, 4, 0));
+        assert_eq!(
+            (first_visible(0, 9, 5), first_visible(4, 9, 5), first_visible(5, 9, 5), first_visible(8, 9, 5), first_visible(1, 2, 5)),
+            (0, 0, 1, 4, 0)
+        );
     }
 
     #[test]
@@ -465,8 +503,8 @@ mod tests {
 
     #[test]
     fn the_surf_renders_at_every_moment_in_every_language() {
-        use crate::surf::{level_name, Road, Scene};
         use crate::scenery::Theme;
+        use crate::surf::{level_name, Road, Scene};
         use zeroaicomposer_core::surf::{Level, Run, Track, LEVELS};
         let tune = song::compose(&Settings { style: 8, form: Form::Long, ..Settings::default() }, 4);
         let track = Track::from_tune(&tune, Level::Expert);
@@ -478,7 +516,26 @@ mod tests {
         for lang in LANGS {
             let Ok(fonts) = Fonts::load(lang) else { return };
             // everything written on the panels fits in them
-            for word in [Str::SurfHow, Str::SurfTune, Str::SurfPick, Str::SurfGo, Str::SurfAgain, Str::SurfNoRecord, Str::SurfCity, Str::SurfCanyon, Str::SurfOcean, Str::SurfSpace, Str::SurfRibbonHow, Str::SurfGateHow, Str::SurfAirHow, Str::SurfRingHow, Str::SurfAuto, Str::SurfTunnel, Str::SurfClimb, Str::SurfFinal] {
+            for word in [
+                Str::SurfHow,
+                Str::SurfTune,
+                Str::SurfPick,
+                Str::SurfGo,
+                Str::SurfAgain,
+                Str::SurfNoRecord,
+                Str::SurfCity,
+                Str::SurfCanyon,
+                Str::SurfOcean,
+                Str::SurfSpace,
+                Str::SurfRibbonHow,
+                Str::SurfGateHow,
+                Str::SurfAirHow,
+                Str::SurfRingHow,
+                Str::SurfAuto,
+                Str::SurfTunnel,
+                Str::SurfClimb,
+                Str::SurfFinal,
+            ] {
                 assert!(fonts.width(tr(lang, word), 10, true) <= SCREEN_W - 64, "{lang:?} {word:?}");
             }
             for level in LEVELS {
@@ -488,7 +545,19 @@ mod tests {
             for road in &worlds {
                 let mut run = Run::new(&track);
                 let mut show = |run: &Run, phase, menu, best, record| {
-                    let scene = Scene { title: &tune.title, track: &track, road, run, phase, menu, level: Level::Expert, auto: menu, best, record, shift: Some(-40) };
+                    let scene = Scene {
+                        title: &tune.title,
+                        track: &track,
+                        road,
+                        run,
+                        phase,
+                        menu,
+                        level: Level::Expert,
+                        auto: menu,
+                        best,
+                        record,
+                        shift: Some(-40),
+                    };
                     render(&mut c, &fonts, &View { lang, screen: Screen::Surf(scene), banner: None })
                 };
                 show(&run, Phase::Done, true, None, false);
@@ -532,7 +601,8 @@ mod tests {
                 ]
             };
             for screen in screens() {
-                let width: i32 = hints(lang, &screen).iter().map(|(k, l)| fonts.width(k, 9, false) + 8 + 3 + fonts.width(l, 9, false) + 7).sum();
+                let width: i32 =
+                    hints(lang, &screen).iter().map(|(k, l)| fonts.width(k, 9, false) + 8 + 3 + fonts.width(l, 9, false) + 7).sum();
                 assert!(width - 7 <= INNER_W - 12, "{lang:?} hints are {width} px");
                 let mut c = Canvas::new(SCREEN_W, SCREEN_H, 0);
                 render(&mut c, &fonts, &View { lang, screen, banner: None });

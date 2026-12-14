@@ -141,7 +141,11 @@ pub fn sky(c: &mut Canvas, camera: &Camera, theme: Theme, tint: Rgb, pulse: f32,
             let mesa = |b: f32, fine: f32, salt: u32| {
                 let cell = (b * fine).floor() as i32;
                 let h = chance(cell, seed ^ salt);
-                if h < 0.4 { 3.0 } else { (h * 4.0).floor() * 6.0 }
+                if h < 0.4 {
+                    3.0
+                } else {
+                    (h * 4.0).floor() * 6.0
+                }
             };
             skyline(c, camera, 2, blend(0x8a3550, tint, 0.18), |b| mesa(b, 9.0, 11) + 3.0);
             skyline(c, camera, 2, 0x521d2c, |b| mesa(b, 15.0, 12) * 0.55);
@@ -151,13 +155,17 @@ pub fn sky(c: &mut Canvas, camera: &Camera, theme: Theme, tint: Rgb, pulse: f32,
             let sx = across(camera, 0.12);
             let sy = camera.horizon(sx.clamp(0.0, 320.0)) - 15.0;
             sun(c, sx, sy, 20.0 + 3.0 * pulse, blend(low, 0xfff0c0, 0.35), 0xfff2cc, blend(low, 0xffc890, 0.4));
-            skyline(c, camera, 2, blend(0x0d4a62, tint, 0.15), |b| ((b * 6.0 + phase).sin() * 14.0 - 6.0).max(0.0) + ((b * 23.0).sin() * 2.0).max(0.0));
+            skyline(c, camera, 2, blend(0x0d4a62, tint, 0.15), |b| {
+                ((b * 6.0 + phase).sin() * 14.0 - 6.0).max(0.0) + ((b * 23.0).sin() * 2.0).max(0.0)
+            });
             // the sun on the water, and the swell
             for k in 0..70 {
                 let depth = chance(k, seed ^ 21);
                 let y = 3.0 + depth * depth * 70.0;
                 let shine = k < 28;
-                let drift = (secs * (3.0 + 9.0 * chance(k, seed ^ 23)) + 480.0 * chance(k, seed ^ 22) - heading(camera) * 200.0).rem_euclid(400.0) - 40.0;
+                let drift = (secs * (3.0 + 9.0 * chance(k, seed ^ 23)) + 480.0 * chance(k, seed ^ 22) - heading(camera) * 200.0)
+                    .rem_euclid(400.0)
+                    - 40.0;
                 let x = if shine { sx + (chance(k, seed ^ 22) - 0.5) * (16.0 + y) + (secs * 5.0 + k as f32).sin() * 3.0 } else { drift };
                 let wide = 2 + (y / 6.0) as i32;
                 let color = if shine { blend(0xfff2cc, low, y / 90.0) } else { blend(low, 0x9ae8f0, 0.4) };
@@ -237,7 +245,13 @@ fn tower(s: &mut Painter3d, p: &Pose, side: f32, pick: &impl Fn(u32) -> f32) {
     for floor in 1..4 {
         let h = top - floor as f32 * 1.1;
         if h > 0.5 && pick(10 + floor) < 0.7 {
-            s.quad(at(out, h, -d * 0.8), at(out, h, d * 0.8), at(out, h + 0.22, d * 0.8), at(out, h + 0.22, -d * 0.8), blend(lamp, 0x272347, 0.35));
+            s.quad(
+                at(out, h, -d * 0.8),
+                at(out, h, d * 0.8),
+                at(out, h + 0.22, d * 0.8),
+                at(out, h + 0.22, -d * 0.8),
+                blend(lamp, 0x272347, 0.35),
+            );
         }
     }
 }
@@ -248,14 +262,25 @@ fn mesa(s: &mut Painter3d, p: &Pose, side: f32, pick: &impl Fn(u32) -> f32) {
     let at = beside(p, side * (4.8 + w + 12.0 * pick(1)));
     let top = (p.at.y - p.floor) - 3.0 + 9.0 * pick(4) * pick(4);
     let near = -side * w;
-    let layers = [(0.0, 0.45, 0x5e2224, 0x833428), (0.45, 0.68, 0x8c3d2a, 0xb85a32), (0.68, 0.76, 0x6a2a2a, 0x8c3d2a), (0.76, 1.0, 0xa84e2e, 0xdc7a3c)];
+    let layers = [
+        (0.0, 0.45, 0x5e2224, 0x833428),
+        (0.45, 0.68, 0x8c3d2a, 0xb85a32),
+        (0.68, 0.76, 0x6a2a2a, 0x8c3d2a),
+        (0.76, 1.0, 0xa84e2e, 0xdc7a3c),
+    ];
     for (i, &(from, to, front, flank)) in layers.iter().enumerate() {
         // each layer a little narrower than the one below
         let slim = 1.0 - 0.07 * i as f32;
         slab(s, &at, near * slim, w * slim, d * slim, top * from, top * to, front, flank);
     }
     let slim = 0.79;
-    s.quad(at(-w * slim, top, -d * slim), at(w * slim, top, -d * slim), at(w * slim, top, d * slim), at(-w * slim, top, d * slim), 0xf09a52);
+    s.quad(
+        at(-w * slim, top, -d * slim),
+        at(w * slim, top, -d * slim),
+        at(w * slim, top, d * slim),
+        at(-w * slim, top, d * slim),
+        0xf09a52,
+    );
 }
 
 /// A natural arch of rock over the track.
@@ -277,7 +302,13 @@ fn island(s: &mut Painter3d, p: &Pose, side: f32, pick: &impl Fn(u32) -> f32, se
     let corners = [(-1.0, -0.3), (-0.4, -1.0), (0.6, -0.8), (1.0, 0.2), (0.3, 1.0), (-0.7, 0.7)];
     for (i, &(x, z)) in corners.iter().enumerate() {
         let (xx, zz): (f32, f32) = corners[(i + 1) % corners.len()];
-        s.quad(at(x * r * 1.2, 0.02, z * r * 1.2), at(xx * r * 1.2, 0.02, zz * r * 1.2), at(xx * r, 0.25, zz * r), at(x * r, 0.25, z * r), 0xdcbc7c);
+        s.quad(
+            at(x * r * 1.2, 0.02, z * r * 1.2),
+            at(xx * r * 1.2, 0.02, zz * r * 1.2),
+            at(xx * r, 0.25, zz * r),
+            at(x * r, 0.25, z * r),
+            0xdcbc7c,
+        );
         s.tri(at(x * r, 0.25, z * r), at(xx * r, 0.25, zz * r), at(0.0, rise, 0.0), if i % 2 == 0 { 0x1f7a58 } else { 0x2a9468 });
     }
     // up to the level of the track and about, so that the palms are seen
@@ -291,7 +322,8 @@ fn island(s: &mut Painter3d, p: &Pose, side: f32, pick: &impl Fn(u32) -> f32, se
     }
     let lean = (pick(6) - 0.5) * 1.6 + (secs * 1.3 + pick(7) * 6.0).sin() * 0.12;
     s.quad(at(-0.16, rise, 0.0), at(0.16, rise, 0.0), at(lean + 0.11, tall, 0.0), at(lean - 0.11, tall, 0.0), 0x8a5a3c);
-    for (i, &(x, h, z)) in [(-1.8, -0.5, 0.2), (1.8, -0.4, -0.2), (-1.1, 0.5, -0.9), (1.2, 0.6, 0.8), (0.1, -0.2, -1.6)].iter().enumerate() {
+    for (i, &(x, h, z)) in [(-1.8, -0.5, 0.2), (1.8, -0.4, -0.2), (-1.1, 0.5, -0.9), (1.2, 0.6, 0.8), (0.1, -0.2, -1.6)].iter().enumerate()
+    {
         let tip = at(lean + x, tall + h, z);
         s.tri(at(lean - 0.15, tall + 0.1, 0.0), at(lean + 0.15, tall - 0.25, 0.0), tip, if i % 2 == 0 { 0x3ec27a } else { 0x2c9c66 });
     }
@@ -303,9 +335,17 @@ fn asteroid(s: &mut Painter3d, p: &Pose, side: f32, pick: &impl Fn(u32) -> f32, 
     let centre = p.at.plus(level(p).0, side * (5.0 + 14.0 * pick(1))).plus(p3(0.0, 1.0, 0.0), -7.0 + 15.0 * pick(3));
     let (a, b) = (secs * (0.3 + pick(4)) + pick(5) * 6.0).sin_cos();
     let axes = [p3(b, a * 0.4, a), p3(-a * 0.4, 1.0, 0.2), p3(-a, 0.2, b)];
-    let tips: Vec<(P3, P3)> = axes.iter().enumerate().map(|(i, &v)| (centre.plus(v, r * (0.7 + 0.6 * pick(6 + i as u32))), centre.plus(v, -r * (0.7 + 0.6 * pick(9 + i as u32))))).collect();
+    let tips: Vec<(P3, P3)> = axes
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| (centre.plus(v, r * (0.7 + 0.6 * pick(6 + i as u32))), centre.plus(v, -r * (0.7 + 0.6 * pick(9 + i as u32)))))
+        .collect();
     for k in 0..8 {
-        let face = [if k & 1 == 0 { tips[0].0 } else { tips[0].1 }, if k & 2 == 0 { tips[1].0 } else { tips[1].1 }, if k & 4 == 0 { tips[2].0 } else { tips[2].1 }];
+        let face = [
+            if k & 1 == 0 { tips[0].0 } else { tips[0].1 },
+            if k & 2 == 0 { tips[1].0 } else { tips[1].1 },
+            if k & 4 == 0 { tips[2].0 } else { tips[2].1 },
+        ];
         let light = if k & 2 == 0 { 0.35 } else { 0.05 } + if k & 1 == 0 { 0.2 } else { 0.0 };
         s.tri(face[0], face[1], face[2], blend(blend(0x2a2340, tint, 0.25), CREAM, light));
     }

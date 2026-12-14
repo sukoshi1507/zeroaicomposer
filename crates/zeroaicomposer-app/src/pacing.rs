@@ -35,7 +35,12 @@ impl Pacing {
     fn summary(&mut self) -> Option<String> {
         let frames = self.draws.len();
         let text = (frames > 30).then(|| {
-            format!("{frames} frames (median / 95% / worst)\n between: {}\n drawing: {}\n sending: {}\n", spread(&mut self.gaps), spread(&mut self.draws), spread(&mut self.sends))
+            format!(
+                "{frames} frames (median / 95% / worst)\n between: {}\n drawing: {}\n sending: {}\n",
+                spread(&mut self.gaps),
+                spread(&mut self.draws),
+                spread(&mut self.sends)
+            )
         });
         *self = Pacing::default();
         text

@@ -47,7 +47,14 @@ fn every_style_writes_whole_bars_repeats_a_and_comes_home() {
             }
             let six = |s: usize| {
                 let mut at = 0;
-                p.sections[s].iter().copied().take_while(|n| { at += usize::from(n.1); at <= 6 * BAR }).collect::<Vec<_>>()
+                p.sections[s]
+                    .iter()
+                    .copied()
+                    .take_while(|n| {
+                        at += usize::from(n.1);
+                        at <= 6 * BAR
+                    })
+                    .collect::<Vec<_>>()
             };
             assert_eq!(six(0), six(1));
             assert_eq!(six(0), six(3));

@@ -39,7 +39,11 @@ impl Lang {
 
     /// Face of the Noto Sans CJK collection (Han glyphs differ: Japanese = 0, Simplified Chinese = 2).
     pub fn cjk_face(self) -> u32 {
-        if self == Lang::Zh { 2 } else { 0 }
+        if self == Lang::Zh {
+            2
+        } else {
+            0
+        }
     }
 }
 
@@ -160,17 +164,59 @@ strings! {
 }
 
 const FR_STYLES: [&str; 16] = [
-    "Chiptune", "Blues", "Classique", "Folk", "Jeu vidéo", "Phonk", "Hip-Hop", "Jazz",
-    "Synthwave", "Techno", "Reggae", "Bossa", "Funk", "Lo-fi", "Rock", "Celtique",
+    "Chiptune",
+    "Blues",
+    "Classique",
+    "Folk",
+    "Jeu vidéo",
+    "Phonk",
+    "Hip-Hop",
+    "Jazz",
+    "Synthwave",
+    "Techno",
+    "Reggae",
+    "Bossa",
+    "Funk",
+    "Lo-fi",
+    "Rock",
+    "Celtique",
 ];
 const EN_STYLES: [&str; 16] = ALL_STYLE_NAMES;
 const JA_STYLES: [&str; 16] = [
-    "チップチューン", "ブルース", "クラシック", "フォーク", "ゲーム", "フォンク", "ヒップホップ", "ジャズ",
-    "シンセウェイヴ", "テクノ", "レゲエ", "ボサノヴァ", "ファンク", "ローファイ", "ロック", "ケルト",
+    "チップチューン",
+    "ブルース",
+    "クラシック",
+    "フォーク",
+    "ゲーム",
+    "フォンク",
+    "ヒップホップ",
+    "ジャズ",
+    "シンセウェイヴ",
+    "テクノ",
+    "レゲエ",
+    "ボサノヴァ",
+    "ファンク",
+    "ローファイ",
+    "ロック",
+    "ケルト",
 ];
 const ZH_STYLES: [&str; 16] = [
-    "芯片音乐", "布鲁斯", "古典", "民谣", "游戏", "Phonk", "嘻哈", "爵士",
-    "合成器浪潮", "铁克诺", "雷鬼", "波萨诺瓦", "放克", "Lo-fi", "摇滚", "凯尔特",
+    "芯片音乐",
+    "布鲁斯",
+    "古典",
+    "民谣",
+    "游戏",
+    "Phonk",
+    "嘻哈",
+    "爵士",
+    "合成器浪潮",
+    "铁克诺",
+    "雷鬼",
+    "波萨诺瓦",
+    "放克",
+    "Lo-fi",
+    "摇滚",
+    "凯尔特",
 ];
 
 /// The names of the sounds; products keep theirs in every language.

@@ -73,7 +73,14 @@ impl Psg {
 }
 
 /// Averages a chip running at `rate` down to [`RATE`], applying the writes of `log` on time.
-pub(crate) fn resample<C>(log: &Log, rate: f32, len: usize, chip: &mut C, write: impl Fn(&mut C, Write), mut step: impl FnMut(&mut C) -> f32) -> Vec<f32> {
+pub(crate) fn resample<C>(
+    log: &Log,
+    rate: f32,
+    len: usize,
+    chip: &mut C,
+    write: impl Fn(&mut C, Write),
+    mut step: impl FnMut(&mut C) -> f32,
+) -> Vec<f32> {
     for &w in &log.setup {
         write(chip, w);
     }

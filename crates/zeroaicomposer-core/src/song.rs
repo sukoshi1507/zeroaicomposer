@@ -47,7 +47,22 @@ pub fn sections(form: Form) -> &'static [(Section, usize)] {
         Form::Medium => &[(A, 8), (Variation, 8)],
         Form::Long => &[(Intro, 4), (A, 8), (Variation, 8), (B, 8), (A, 8), (Ending, 1)],
         Form::VeryLong => &[(Intro, 4), (A, 8), (Variation, 8), (B, 8), (A, 8), (C, 8), (CVariation, 8), (D, 8), (A, 8), (Ending, 1)],
-        Form::Epic => &[(Intro, 4), (A, 8), (Variation, 8), (B, 8), (A, 8), (C, 8), (CVariation, 8), (D, 8), (A, 8), (E, 8), (EVariation, 8), (B, 8), (A, 8), (Ending, 1)],
+        Form::Epic => &[
+            (Intro, 4),
+            (A, 8),
+            (Variation, 8),
+            (B, 8),
+            (A, 8),
+            (C, 8),
+            (CVariation, 8),
+            (D, 8),
+            (A, 8),
+            (E, 8),
+            (EVariation, 8),
+            (B, 8),
+            (A, 8),
+            (Ending, 1),
+        ],
     }
 }
 
@@ -201,7 +216,8 @@ mod tests {
     #[test]
     fn the_longer_forms_go_on_from_the_long_one_with_new_themes() {
         for style in 0..16 {
-            let [long, longer, epic] = [Form::Long, Form::VeryLong, Form::Epic].map(|form| compose(&Settings { style, form, key: Some(0), ..Settings::default() }, 31));
+            let [long, longer, epic] = [Form::Long, Form::VeryLong, Form::Epic]
+                .map(|form| compose(&Settings { style, form, key: Some(0), ..Settings::default() }, 31));
             let bars = |t: &Tune, from: usize, count: usize| -> Vec<(Option<u8>, u32)> {
                 let steps = (from * BAR) as f32..((from + count) * BAR) as f32;
                 t.notes.iter().filter(|n| steps.contains(&n.start)).map(|n| (n.midi, n.len as u32)).collect()

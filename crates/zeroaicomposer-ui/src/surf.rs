@@ -96,13 +96,61 @@ struct Shape {
 fn shape(theme: Theme) -> Shape {
     match theme {
         // sharp corners between straights, flat streets
-        Theme::City => Shape { turn: 1.35, held: (10, 12.0), straight: 0.3, ease: 0.28, bank: 9.0, relief: 0.7, swell: (0.14, 0.12), apart: 60, climb: 0.08, leap: 8.0, high: 1.2 },
+        Theme::City => Shape {
+            turn: 1.35,
+            held: (10, 12.0),
+            straight: 0.3,
+            ease: 0.28,
+            bank: 9.0,
+            relief: 0.7,
+            swell: (0.14, 0.12),
+            apart: 60,
+            climb: 0.08,
+            leap: 8.0,
+            high: 1.2,
+        },
         // great climbs and drops, and many jumps
-        Theme::Canyon => Shape { turn: 1.0, held: (16, 20.0), straight: 0.12, ease: 0.16, bank: 11.0, relief: 1.35, swell: (0.3, 0.12), apart: APART, climb: 0.08, leap: 12.0, high: 2.3 },
+        Theme::Canyon => Shape {
+            turn: 1.0,
+            held: (16, 20.0),
+            straight: 0.12,
+            ease: 0.16,
+            bank: 11.0,
+            relief: 1.35,
+            swell: (0.3, 0.12),
+            apart: APART,
+            climb: 0.08,
+            leap: 12.0,
+            high: 2.3,
+        },
         // long curves and a regular swell
-        Theme::Ocean => Shape { turn: 0.75, held: (26, 20.0), straight: 0.05, ease: 0.09, bank: 13.0, relief: 0.7, swell: (0.27, 0.21), apart: 55, climb: 0.09, leap: 10.0, high: 1.5 },
+        Theme::Ocean => Shape {
+            turn: 0.75,
+            held: (26, 20.0),
+            straight: 0.05,
+            ease: 0.09,
+            bank: 13.0,
+            relief: 0.7,
+            swell: (0.27, 0.21),
+            apart: 55,
+            climb: 0.09,
+            leap: 10.0,
+            high: 1.5,
+        },
         // wide sweeps, leaning far over
-        Theme::Space => Shape { turn: 1.15, held: (22, 22.0), straight: 0.08, ease: 0.12, bank: 17.0, relief: 1.1, swell: (0.22, 0.07), apart: 45, climb: 0.09, leap: 14.0, high: 2.0 },
+        Theme::Space => Shape {
+            turn: 1.15,
+            held: (22, 22.0),
+            straight: 0.08,
+            ease: 0.12,
+            bank: 17.0,
+            relief: 1.1,
+            swell: (0.22, 0.07),
+            apart: 45,
+            climb: 0.09,
+            leap: 14.0,
+            high: 2.0,
+        },
     }
 }
 
@@ -158,7 +206,11 @@ impl Road {
                 // one way then the other, unless the track has strayed too far to one side
                 let side = if yaw > 0.45 || (yaw >= -0.45 && turns % 2 != 0) { -1.0 } else { 1.0 };
                 // now and then a straight
-                turn = if chance(turns, seed ^ 7) < form.straight { 0.0 } else { side * form.turn * (0.024 + 0.036 * energy) * (0.7 + 0.3 * chance(turns, seed ^ 9)) };
+                turn = if chance(turns, seed ^ 7) < form.straight {
+                    0.0
+                } else {
+                    side * form.turn * (0.024 + 0.036 * energy) * (0.7 + 0.3 * chance(turns, seed ^ 9))
+                };
             }
             curve += (if home { 0.0 } else { turn } - curve) * form.ease;
             if (yaw > 0.8 && curve > 0.0) || (yaw < -0.8 && curve < 0.0) {
@@ -195,7 +247,12 @@ impl Road {
             .collect();
         // the ravines
         let mut set = great;
-        set.extend(track.ravines.iter().map(|&(from, to)| Jump { at: track.distance(from), leap: track.distance(to) - track.distance(from), high: 2.4, void: true }));
+        set.extend(track.ravines.iter().map(|&(from, to)| Jump {
+            at: track.distance(from),
+            leap: track.distance(to) - track.distance(from),
+            high: 2.4,
+            void: true,
+        }));
         // and a jump wherever a real climb tips over, away from those
         let mut jumps = set.clone();
         let mut last = 0;
@@ -203,7 +260,12 @@ impl Road {
             let crest = sections[i - 1].slope > 0.0 && sections[i].slope <= 0.0;
             let distance = (i as i32 - BEFORE) as f32;
             let clear = set.iter().all(|j| (j.at - distance).abs() >= form.apart as f32);
-            if crest && clear && i - last >= form.apart && distance + form.leap < finish && sections[i - 14..i].iter().any(|s| s.slope > form.climb) {
+            if crest
+                && clear
+                && i - last >= form.apart
+                && distance + form.leap < finish
+                && sections[i - 14..i].iter().any(|s| s.slope > form.climb)
+            {
                 jumps.push(Jump { at: distance, leap: form.leap, high: form.high, void: false });
                 last = i;
             }
@@ -231,7 +293,10 @@ impl Road {
 
     /// How high above the deck the ship flies at `distance`; what is there to pick up flies with it.
     fn lift(&self, distance: f32) -> f32 {
-        self.jumps.iter().find(|j| distance >= j.at && distance < j.at + j.leap).map_or(0.0, |j| j.high * ((distance - j.at) / j.leap * std::f32::consts::PI).sin())
+        self.jumps
+            .iter()
+            .find(|j| distance >= j.at && distance < j.at + j.leap)
+            .map_or(0.0, |j| j.high * ((distance - j.at) / j.leap * std::f32::consts::PI).sin())
     }
 
     /// Whether there is no road at `distance`.
@@ -243,7 +308,13 @@ impl Road {
     fn cliff(&self, s: &mut Painter3d, distance: f32) {
         let p = self.pose(distance);
         let wide = HALF + 0.2;
-        s.quad(p.placed(-wide, 0.0, 0.0), p.placed(wide, 0.0, 0.0), p.placed(wide * 0.5, -3.2, 0.0), p.placed(-wide * 0.6, -2.6, 0.0), 0x7a3320);
+        s.quad(
+            p.placed(-wide, 0.0, 0.0),
+            p.placed(wide, 0.0, 0.0),
+            p.placed(wide * 0.5, -3.2, 0.0),
+            p.placed(-wide * 0.6, -2.6, 0.0),
+            0x7a3320,
+        );
         s.quad(p.placed(-wide, 0.09, 0.0), p.placed(wide, 0.09, 0.0), p.placed(wide, -0.12, 0.0), p.placed(-wide, -0.12, 0.0), 0xffc23c);
     }
 
@@ -264,7 +335,9 @@ fn heat(energy: f32) -> Rgb {
 
 /// The deck from `a` to `b`: lanes, dividers, shoulders, glowing rails, walls outside the turns and a skirt below.
 fn deck(s: &mut Painter3d, a: &Pose, b: &Pose, i: i32, tint: Rgb, pulse: f32) {
-    let strip = |s: &mut Painter3d, from: f32, to: f32, h: f32, color: Rgb| s.quad(a.placed(from, h, 0.0), a.placed(to, h, 0.0), b.placed(to, h, 0.0), b.placed(from, h, 0.0), color);
+    let strip = |s: &mut Painter3d, from: f32, to: f32, h: f32, color: Rgb| {
+        s.quad(a.placed(from, h, 0.0), a.placed(to, h, 0.0), b.placed(to, h, 0.0), b.placed(from, h, 0.0), color)
+    };
     let stripe = (i >> 1) & 1 == 0;
     for lane in 0..LANES {
         let left = -HALF + f32::from(lane) * LANE;
@@ -280,7 +353,13 @@ fn deck(s: &mut Painter3d, a: &Pose, b: &Pose, i: i32, tint: Rgb, pulse: f32) {
         strip(s, side * (HALF - 0.45), side * HALF, 0.008, blend(0x1d1b33, neon, 0.28 + 0.25 * pulse));
         strip(s, side * HALF, side * (HALF + 0.17), 0.1, light);
         // the skirt, seen from the climbs and the banks
-        s.quad(a.placed(side * (HALF + 0.17), 0.1, 0.0), b.placed(side * (HALF + 0.17), 0.1, 0.0), b.placed(side * (HALF - 0.2), -0.55, 0.0), a.placed(side * (HALF - 0.2), -0.55, 0.0), blend(0x2a1f45, neon, 0.12));
+        s.quad(
+            a.placed(side * (HALF + 0.17), 0.1, 0.0),
+            b.placed(side * (HALF + 0.17), 0.1, 0.0),
+            b.placed(side * (HALF - 0.2), -0.55, 0.0),
+            a.placed(side * (HALF - 0.2), -0.55, 0.0),
+            blend(0x2a1f45, neon, 0.12),
+        );
         // a wall rises where a turn would throw the ship out
         let tall = |p: &Pose| 0.12 + 3.4 * (-side * p.bank - 0.05).max(0.0);
         let (ha, hb) = (tall(a), tall(b));
@@ -299,7 +378,13 @@ fn ramp(s: &mut Painter3d, road: &Road, jump: f32, secs: f32) {
         let p = road.pose(jump - 4.0 + k as f32);
         let lit = if (secs * 9.0) as i32 % 4 == k { TEXT } else { LIME };
         for side in [-1.0f32, 1.0] {
-            s.quad(p.placed(0.0, 0.035, 0.55), p.placed(side * 1.3, 0.035, 0.0), p.placed(side * 1.3, 0.035, 0.22), p.placed(0.0, 0.035, 0.77), lit);
+            s.quad(
+                p.placed(0.0, 0.035, 0.55),
+                p.placed(side * 1.3, 0.035, 0.0),
+                p.placed(side * 1.3, 0.035, 0.22),
+                p.placed(0.0, 0.035, 0.77),
+                lit,
+            );
         }
     }
 }
@@ -323,14 +408,32 @@ fn tunnel(s: &mut Painter3d, a: &Pose, b: &Pose, i: i32, tint: Rgb, pulse: f32) 
     for side in [-1.0f32, 1.0] {
         for (k, pair) in outline.windows(2).enumerate() {
             let ((x, h), (xx, hh)) = (pair[0], pair[1]);
-            s.quad(a.placed(side * x, h, 0.0), b.placed(side * x, h, 0.0), b.placed(side * xx, hh, 0.0), a.placed(side * xx, hh, 0.0), blend(dark, 0x000000, k as f32 * 0.18));
+            s.quad(
+                a.placed(side * x, h, 0.0),
+                b.placed(side * x, h, 0.0),
+                b.placed(side * xx, hh, 0.0),
+                a.placed(side * xx, hh, 0.0),
+                blend(dark, 0x000000, k as f32 * 0.18),
+            );
         }
         // a line of light along each wall, and a rib every few units
-        s.quad(a.placed(side * 3.04, 1.75, 0.0), b.placed(side * 3.04, 1.75, 0.0), b.placed(side * 3.0, 1.95, 0.0), a.placed(side * 3.0, 1.95, 0.0), blend(tint, NIGHT, 0.2));
+        s.quad(
+            a.placed(side * 3.04, 1.75, 0.0),
+            b.placed(side * 3.04, 1.75, 0.0),
+            b.placed(side * 3.0, 1.95, 0.0),
+            a.placed(side * 3.0, 1.95, 0.0),
+            blend(tint, NIGHT, 0.2),
+        );
         if i.rem_euclid(4) == 0 {
             for pair in outline.windows(2) {
                 let ((x, h), (xx, hh)) = (pair[0], pair[1]);
-                s.quad(a.placed(side * x * 0.985, h * 0.985, 0.0), a.placed(side * xx * 0.985, hh * 0.985, 0.0), a.placed(side * xx * 0.985, hh * 0.985, 0.22), a.placed(side * x * 0.985, h * 0.985, 0.22), lamp);
+                s.quad(
+                    a.placed(side * x * 0.985, h * 0.985, 0.0),
+                    a.placed(side * xx * 0.985, hh * 0.985, 0.0),
+                    a.placed(side * xx * 0.985, hh * 0.985, 0.22),
+                    a.placed(side * x * 0.985, h * 0.985, 0.22),
+                    lamp,
+                );
             }
         }
     }
@@ -382,7 +485,13 @@ fn ribbon(s: &mut Painter3d, road: &Road, x: f32, (from, to): (f32, f32), state:
     }
     // where it ends
     let end = road.pose(to).raised(road.lift(to));
-    s.quad(end.placed(x - 0.45, 0.08, -0.07), end.placed(x + 0.45, 0.08, -0.07), end.placed(x + 0.45, 0.08, 0.07), end.placed(x - 0.45, 0.08, 0.07), if state == Ribbon::Lost { 0x4a4670 } else { TEXT });
+    s.quad(
+        end.placed(x - 0.45, 0.08, -0.07),
+        end.placed(x + 0.45, 0.08, -0.07),
+        end.placed(x + 0.45, 0.08, 0.07),
+        end.placed(x - 0.45, 0.08, 0.07),
+        if state == Ribbon::Lost { 0x4a4670 } else { TEXT },
+    );
 }
 
 fn scenery_and_beats(s: &mut Painter3d, road: &Road, track: &Track, here: f32, secs: f32, tint: Rgb, pulse: f32) {
@@ -417,12 +526,24 @@ fn scenery_and_beats(s: &mut Painter3d, road: &Road, track: &Track, here: f32, s
             Beat::Soft => {
                 for side in [-1.0f32, 1.0] {
                     let x = side * (HALF + 0.45);
-                    s.quad(p.placed(x - 0.09, 0.0, 0.0), p.placed(x + 0.09, 0.0, 0.0), p.placed(x + 0.09, 0.55, 0.0), p.placed(x - 0.09, 0.55, 0.0), tint);
+                    s.quad(
+                        p.placed(x - 0.09, 0.0, 0.0),
+                        p.placed(x + 0.09, 0.0, 0.0),
+                        p.placed(x + 0.09, 0.55, 0.0),
+                        p.placed(x - 0.09, 0.55, 0.0),
+                        tint,
+                    );
                 }
             }
             // a line across the track: it reaches the ship as the drum is heard
             Beat::Strong | Beat::Door => {
-                s.quad(p.placed(-HALF, 0.025, -0.07), p.placed(HALF, 0.025, -0.07), p.placed(HALF, 0.025, 0.07), p.placed(-HALF, 0.025, 0.07), blend(tint, TEXT, 0.45));
+                s.quad(
+                    p.placed(-HALF, 0.025, -0.07),
+                    p.placed(HALF, 0.025, -0.07),
+                    p.placed(HALF, 0.025, 0.07),
+                    p.placed(-HALF, 0.025, 0.07),
+                    blend(tint, TEXT, 0.45),
+                );
                 if beat == Beat::Door {
                     gate(s, &p, TEXT);
                 } else if track.stage(at).0 == Stage::Final {
@@ -440,7 +561,10 @@ fn scenery_and_beats(s: &mut Painter3d, road: &Road, track: &Track, here: f32, s
 
 fn gem(s: &mut Painter3d, p: &Pose, x: f32, spin: f32, color: Rgb) {
     let (top, low) = (p.placed(x, 0.88, 0.0), p.placed(x, 0.12, 0.0));
-    let ring: Vec<P3> = (0..4).map(|k| (spin + k as f32 * std::f32::consts::FRAC_PI_2).sin_cos()).map(|(a, b)| p.placed(x + b * 0.34, 0.5, a * 0.34)).collect();
+    let ring: Vec<P3> = (0..4)
+        .map(|k| (spin + k as f32 * std::f32::consts::FRAC_PI_2).sin_cos())
+        .map(|(a, b)| p.placed(x + b * 0.34, 0.5, a * 0.34))
+        .collect();
     for k in 0..4 {
         let (a, b) = (ring[k], ring[(k + 1) % 4]);
         let light = [0.0, 0.25, 0.5, 0.15][k];
@@ -451,7 +575,13 @@ fn gem(s: &mut Painter3d, p: &Pose, x: f32, spin: f32, color: Rgb) {
 
 /// The light of a note on the deck below it.
 fn glow(s: &mut Painter3d, p: &Pose, x: f32, color: Rgb) {
-    s.quad(p.placed(x - 0.34, 0.02, 0.0), p.placed(x, 0.02, 0.3), p.placed(x + 0.34, 0.02, 0.0), p.placed(x, 0.02, -0.3), blend(color, 0x1d1b33, 0.55));
+    s.quad(
+        p.placed(x - 0.34, 0.02, 0.0),
+        p.placed(x, 0.02, 0.3),
+        p.placed(x + 0.34, 0.02, 0.0),
+        p.placed(x, 0.02, -0.3),
+        blend(color, 0x1d1b33, 0.55),
+    );
 }
 
 fn block(s: &mut Painter3d, p: &Pose, x: f32, hit: bool) {
@@ -460,7 +590,13 @@ fn block(s: &mut Painter3d, p: &Pose, x: f32, hit: bool) {
     s.quad(at(-0.48, 0.02, -0.2), at(0.48, 0.02, -0.2), at(0.38, 0.72, -0.2), at(-0.38, 0.72, -0.2), face);
     s.quad(at(-0.38, 0.72, -0.2), at(0.38, 0.72, -0.2), at(0.38, 0.72, 0.25), at(-0.38, 0.72, 0.25), 0xffb0a0);
     for side in [-1.0f32, 1.0] {
-        s.quad(at(side * 0.48, 0.02, -0.2), at(side * 0.48, 0.02, 0.25), at(side * 0.38, 0.72, 0.25), at(side * 0.38, 0.72, -0.2), 0x80203a);
+        s.quad(
+            at(side * 0.48, 0.02, -0.2),
+            at(side * 0.48, 0.02, 0.25),
+            at(side * 0.38, 0.72, 0.25),
+            at(side * 0.38, 0.72, -0.2),
+            0x80203a,
+        );
     }
     s.quad(at(-0.3, 0.3, -0.22), at(0.3, 0.3, -0.22), at(0.28, 0.43, -0.22), at(-0.28, 0.43, -0.22), 0x2a0812);
 }
@@ -482,7 +618,15 @@ fn portico(s: &mut Painter3d, p: &Pose, open: u8, pulse: f32) {
             }
         }
     }
-    let beam = |h: f32, thick: f32, color: Rgb, s: &mut Painter3d| s.quad(p.placed(-HALF - 0.2, h, 0.0), p.placed(HALF + 0.2, h, 0.0), p.placed(HALF + 0.2, h + thick, 0.0), p.placed(-HALF - 0.2, h + thick, 0.0), color);
+    let beam = |h: f32, thick: f32, color: Rgb, s: &mut Painter3d| {
+        s.quad(
+            p.placed(-HALF - 0.2, h, 0.0),
+            p.placed(HALF + 0.2, h, 0.0),
+            p.placed(HALF + 0.2, h + thick, 0.0),
+            p.placed(-HALF - 0.2, h + thick, 0.0),
+            color,
+        )
+    };
     beam(1.5, 0.28, 0x2a1f45, s);
     beam(1.78, 0.08, CYAN, s);
 }
@@ -537,10 +681,20 @@ fn ship(s: &mut Painter3d, p: &Pose, f: &Flight, secs: f32, tint: Rgb) {
         s.tri(at(side * 0.62, -0.02, -0.38), at(side * 0.66, 0.17, -0.5), at(side * 0.5, -0.01, -0.46), tint);
         // the jets, longer as the chain grows
         let reach = 0.18 + 0.1 * chance((secs * 30.0) as i32, side.to_bits()) + 0.55 * f.drive;
-        s.tri(at(side * 0.08, 0.09, -0.47), at(side * 0.25, 0.04, -0.47), at(side * 0.17, 0.06, -0.47 - reach), blend(0x9afcff, LIME, f.drive));
+        s.tri(
+            at(side * 0.08, 0.09, -0.47),
+            at(side * 0.25, 0.04, -0.47),
+            at(side * 0.17, 0.06, -0.47 - reach),
+            blend(0x9afcff, LIME, f.drive),
+        );
         // two ribbons trail from the wing tips once it flies
         if f.drive > 0.4 {
-            s.tri(at(side * 0.6, 0.0, -0.42), at(side * 0.66, 0.04, -0.46), at(side * 0.66, 0.02, -0.46 - 2.6 * f.drive), if side < 0.0 { CYAN } else { MAGENTA });
+            s.tri(
+                at(side * 0.6, 0.0, -0.42),
+                at(side * 0.66, 0.04, -0.46),
+                at(side * 0.66, 0.02, -0.46 - 2.6 * f.drive),
+                if side < 0.0 { CYAN } else { MAGENTA },
+            );
         }
     }
     s.tri(at(0.0, 0.2, -0.22), at(-0.23, 0.04, -0.46), at(0.23, 0.04, -0.46), 0x2a2442);
@@ -548,7 +702,13 @@ fn ship(s: &mut Painter3d, p: &Pose, f: &Flight, secs: f32, tint: Rgb) {
     // its shadow stays on the deck, smaller the higher it flies
     let k = 1.0 - f.lift / (GREAT.1 * 1.6);
     if f.grounded {
-        s.quad(p.placed(f.x, 0.018, 0.75 * k), p.placed(f.x + 0.5 * k, 0.018, -0.35 * k), p.placed(f.x, 0.018, -0.5 * k), p.placed(f.x - 0.5 * k, 0.018, -0.35 * k), 0x0e0c1c);
+        s.quad(
+            p.placed(f.x, 0.018, 0.75 * k),
+            p.placed(f.x + 0.5 * k, 0.018, -0.35 * k),
+            p.placed(f.x, 0.018, -0.5 * k),
+            p.placed(f.x - 0.5 * k, 0.018, -0.35 * k),
+            0x0e0c1c,
+        );
     }
 }
 
@@ -700,7 +860,13 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
     }
     // the line under the ship: what crosses it is what is heard
     let mark = blend(0x8c88b8, LIME, picked);
-    s.quad(car.placed(-HALF, 0.03, -0.04), car.placed(HALF, 0.03, -0.04), car.placed(HALF, 0.03, 0.04), car.placed(-HALF, 0.03, 0.04), mark);
+    s.quad(
+        car.placed(-HALF, 0.03, -0.04),
+        car.placed(HALF, 0.03, -0.04),
+        car.placed(HALF, 0.03, 0.04),
+        car.placed(-HALF, 0.03, 0.04),
+        mark,
+    );
     if picked > 0.0 {
         // shards of the note, flung out around the ship
         let gone = 1.0 - picked;
@@ -717,9 +883,15 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
         for k in 0..10 {
             let along = (secs * 3.1 + k as f32 * 0.1).fract();
             let side = if k % 2 == 0 { -1.0 } else { 1.0 };
-            let centre = car.placed(x + side * (0.35 + 0.8 * along), lift + 0.1 + (along * std::f32::consts::PI).sin() * 0.6, 0.3 - 1.4 * along);
+            let centre =
+                car.placed(x + side * (0.35 + 0.8 * along), lift + 0.1 + (along * std::f32::consts::PI).sin() * 0.6, 0.3 - 1.4 * along);
             let size = 0.1 * (1.0 - along);
-            s.tri(centre.plus(car.up, size), centre.plus(car.right, -size), centre.plus(car.right, size), if k % 3 == 0 { LIME } else { TEXT });
+            s.tri(
+                centre.plus(car.up, size),
+                centre.plus(car.right, -size),
+                centre.plus(car.right, size),
+                if k % 3 == 0 { LIME } else { TEXT },
+            );
         }
     }
     if boost > 0.0 {
@@ -729,10 +901,22 @@ fn world(c: &mut Canvas, road: &Road, track: &Track, run: &Run, secs: f32) {
             let turn = |k: i32| (k as f32 * std::f32::consts::TAU / 16.0).sin_cos();
             let ((a, b), (aa, bb)) = (turn(k), turn(k + 1));
             let at = |a: f32, b: f32, r: f32| car.placed(x + b * r, lift + 0.4 + a * r * 0.75, 0.4);
-            s.quad(at(a, b, r), at(aa, bb, r), at(aa, bb, r * (1.0 + 0.14 * boost)), at(a, b, r * (1.0 + 0.14 * boost)), blend(LIME, TEXT, boost));
+            s.quad(
+                at(a, b, r),
+                at(aa, bb, r),
+                at(aa, bb, r * (1.0 + 0.14 * boost)),
+                at(a, b, r * (1.0 + 0.14 * boost)),
+                blend(LIME, TEXT, boost),
+            );
         }
     }
-    let body = if hurt > 0.0 { ERROR } else if picked > 0.55 { 0xe8ffb0 } else { CREAM };
+    let body = if hurt > 0.0 {
+        ERROR
+    } else if picked > 0.55 {
+        0xe8ffb0
+    } else {
+        CREAM
+    };
     ship(&mut s, &car, &Flight { x, lean, roll, lift, drive, body, grounded: !road.missing(here) }, secs, tint);
 
     // streaks when it flies
@@ -786,7 +970,8 @@ fn hud(p: &mut Painter, l: Lang, scene: &Scene, secs: f32) {
         centred(p, tr(l, word), 15, if stage == Stage::Final { 0xffd25a } else { TEXT }, 22);
     }
     if run.rolled_at.is_some_and(|at| secs >= at && secs - at < 1.0) {
-        let word = if run.streak > 1 { format!("{} x{}", tr(l, Str::SurfRoll), run.streak.min(4)) } else { tr(l, Str::SurfRoll).to_owned() };
+        let word =
+            if run.streak > 1 { format!("{} x{}", tr(l, Str::SurfRoll), run.streak.min(4)) } else { tr(l, Str::SurfRoll).to_owned() };
         centred(p, &word, 15, 0xc9b4ff, 40);
     }
     if let Some(ms) = scene.shift {
@@ -925,7 +1110,8 @@ mod tests {
                 let track = Track::from_tune(&compose(&Settings { style, form, ..Settings::default() }, 6), Level::Normal);
                 let road = Road::new(&track);
                 let all = &road.sections[BEFORE as usize..];
-                let span = |v: fn(&Section) -> f32| (all.iter().map(v).fold(f32::MAX, f32::min), all.iter().map(v).fold(f32::MIN, f32::max));
+                let span =
+                    |v: fn(&Section) -> f32| (all.iter().map(v).fold(f32::MAX, f32::min), all.iter().map(v).fold(f32::MIN, f32::max));
                 let ((left, right), (down, up)) = (span(|s| s.bank), span(|s| s.slope));
                 assert!(left < -0.15 && right > 0.15, "style {style} {form:?}: banks {left} {right}");
                 assert!(down < -0.1 && up > 0.06, "style {style} {form:?}: slopes {down} {up}");
@@ -936,7 +1122,11 @@ mod tests {
                     assert!(!road.jumps.is_empty(), "style {style}: no jump");
                 }
                 for j in &road.jumps {
-                    assert!(road.lift(j.at + j.leap / 2.0) > j.high * 0.9 && road.lift(j.at - 0.1) == 0.0 && road.lift(j.at + j.leap + 0.1) == 0.0);
+                    assert!(
+                        road.lift(j.at + j.leap / 2.0) > j.high * 0.9
+                            && road.lift(j.at - 0.1) == 0.0
+                            && road.lift(j.at + j.leap + 0.1) == 0.0
+                    );
                     assert!(j.at + j.leap < track.distance(track.length));
                 }
                 assert!(road.jumps.windows(2).all(|w| w[1].at - w[0].at >= APART as f32), "style {style} {form:?}");

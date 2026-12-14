@@ -172,7 +172,9 @@ mod tests {
         let camera = Camera::looking(p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 1.0), p3(0.0, 1.0, 0.0), 100.0, 160.0, 85.0);
         assert!((camera.horizon(0.0) - 85.0).abs() < 1e-3);
         let mut s = Painter3d::new(&mut c, camera, 0, 100.0, 200.0);
-        let wall = |s: &mut Painter3d, z: f32, half: f32, color| s.quad(p3(-half, -half, z), p3(half, -half, z), p3(half, half, z), p3(-half, half, z), color);
+        let wall = |s: &mut Painter3d, z: f32, half: f32, color| {
+            s.quad(p3(-half, -half, z), p3(half, -half, z), p3(half, half, z), p3(-half, half, z), color)
+        };
         wall(&mut s, 2.0, 0.5, 0x00ff00);
         wall(&mut s, 5.0, 4.0, 0xff0000);
         // a floor reaching behind the eye
